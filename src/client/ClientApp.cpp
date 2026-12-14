@@ -42,6 +42,7 @@ bool ClientApp::onStartUp() {
     }
 
     renderer_.loadAtlas();
+    renderer_.loadSprites("assets/animations.json");
 
     return true;
 }

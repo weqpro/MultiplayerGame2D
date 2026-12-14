@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "shared/entities/Entity.h"
 #include "shared/entities/NPC.h"
 #include "shared/Renderer.h"
 
@@ -39,6 +40,7 @@ void World::update(float dt) {
     for (auto& [pawn, intent] : decisions_) {
         shared::WorldView ctx{*pawn, registry_, mapView_, cam_.camera, dt, &events_.attacks, &flowFields_};
         pawn->act(intent, colQuery_, ctx);
+        pawn->updateAnimation(dt);
     }
     despawnDead();
 }

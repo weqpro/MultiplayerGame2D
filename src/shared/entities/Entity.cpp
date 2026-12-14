@@ -14,4 +14,9 @@ SpawnInfo Entity::describe() const {
     };
 }
 
+void Entity::setAnimationState(const AnimationState state) {
+    if (state == animationState_) return;
+    animationState_ = state;
+    animationTime_  = 0.0f;
+}
 }

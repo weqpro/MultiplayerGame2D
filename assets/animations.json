@@ -1,0 +1,40 @@
+{
+  "zombieMichaelJackson": {
+    "sheet": "assets/sprites/zombieMichael.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 1,
+        "frameDuration": 0.20
+      },
+      "walk": {
+        "row": 0,
+        "frameCount": 4,
+        "frameDuration": 0.12
+      }
+    }
+  },
+  "walkyZombie": {
+    "sheet": "assets/sprites/zombie.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 4,
+        "frameDuration": 0.20
+      },
+      "walk": {
+        "row": 1,
+        "frameCount": 6,
+        "frameDuration": 0.12
+      }
+    }
+  }
+}

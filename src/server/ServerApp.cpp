@@ -16,6 +16,7 @@
 #include "shared/controllers/KeyboardController.h"
 #include "shared/entities/NPC.h"
 #include "shared/entities/Player.h"
+#include "shared/types/Appearance.h"
 
 namespace server {
 namespace {
@@ -57,6 +58,11 @@ bool ServerApp::onStartUp() {
                                               "host");
     world_.setMap();
     renderer_.loadAtlas();
+    try {
+        renderer_.loadSprites("assets/animations.json");
+    } catch (...) {
+        std::cerr << "Failed to load sprites" << std::endl;
+    }
 
     constexpr float TILE = 16.0f;
     auto& [cam, camCtrl] = world_.camera();
@@ -69,8 +75,9 @@ bool ServerApp::onStartUp() {
 
     for (int i = 0; i < NPC_COUNT; ++i) {
         const Vector2 home = randomPoint(250, 550, 120, 330);
+        auto sprite = shared::parseSpriteKind("zombieMichael");
         auto& npc = world_.spawn<shared::NPC>(shared::Body{.pos = home},
-                                              shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}});
+                                              shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}, .sprite = sprite.has_value() ? sprite.value() : shared::SpriteKind::NONE});
         world_.possess<ZombieController>(npc, home, NPC_LEASH, 120.0f);
     }
     return true;

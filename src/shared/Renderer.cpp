@@ -79,6 +79,24 @@ void Renderer::drawEntity(const Entity& entity, bool local) const {
         pos.x - look.size.x / 2, pos.y - look.size.y / 2,
         look.size.x, look.size.y
     };
+
+    bool drewSprite = false;
+    if (const auto* sprite = sprites_.find(look.sprite)) {
+        if (const auto* anim = sprites_.findAnim(*sprite, entity.animationState())) {
+            const int frame = shared::currentFrame(*anim, entity.animationTime());
+            const float fw = static_cast<float>(sprite->def.frameW);
+            const float fh = static_cast<float>(sprite->def.frameH);
+ 
+            const Rectangle src = { frame * fw, anim->row * fh, fw, fh };
+            DrawTexturePro(sprite->texture, src, rect, Vector2{0, 0}, 0.0f, WHITE);
+            drewSprite = true;
+        }
+    }
+
+    if (!drewSprite) {
+        DrawRectangleRec(rect, look.color);
+    }
+
     DrawRectangleRec(rect, look.color);
     if (local) {
         const Rectangle ring = {

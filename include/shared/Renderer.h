@@ -3,6 +3,7 @@
 
 #include <span>
 
+#include "shared/SpriteLibrary.h"
 #include "shared/WorldMap.h"
 #include "shared/entities/EntityRegistry.h"
 #include "shared/types/ActiveAttack.h"
@@ -20,7 +21,9 @@ public:
                 int pingMs = -1) const;
     void renderMap(const WorldMap& map, const Rectangle& view) const;
     void loadAtlas(const std::filesystem::path& texturePath = "assets/textures.png");
+    void loadSprites(const std::string& path) { sprites_.load(path); }
 private:
+    SpriteLibrary sprites_;
     void drawEntity(const Entity& entity, bool local) const;
     void drawHealthBar(Vector2 entityPos, Vector2 entitySize, float health) const;
     void drawAttackArc(const ActiveAttack& attack, const EntityRegistry& entities) const;

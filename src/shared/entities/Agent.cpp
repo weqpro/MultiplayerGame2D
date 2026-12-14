@@ -7,6 +7,7 @@
 #include <raymath.h>
 
 #include "shared/Protocol.h"
+#include "shared/entities/Entity.h"
 #include "shared/entities/EntityRegistry.h"
 #include "shared/types/EntityKind.h"
 
@@ -37,6 +38,9 @@ void Agent::doAct(const Controls& controls, const server::CollisionQuery& colQue
     };
     server::MoveResult res = colQuery.move(body().pos, aabb, delta, ctx);
     next.pos = res.lastValidPos;
+    if (next.pos != body().pos) {
+        setAnimationState(AnimationState::MOVING);
+    }
     setBody(next);
 }
 
@@ -64,6 +68,7 @@ void Agent::resolve(const MeleeAction& action, WorldView& ctx) {
                     continue;
                 }
         }
+        setAnimationState(AnimationState::ATTACKING);
         const Vector2 toTarget = Vector2Normalize(Vector2Subtract(target.body().pos, origin));
         if (Vector2DotProduct(facing, toTarget) < MELEE_ARC_COS) {
             continue;

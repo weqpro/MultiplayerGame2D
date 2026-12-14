@@ -3,6 +3,7 @@
 
 #include <string_view>
 
+#include "shared/Sprites.h"
 #include "shared/types/Appearance.h"
 #include "shared/types/Body.h"
 #include "shared/types/EntityKind.h"
@@ -28,7 +29,12 @@ public:
     [[nodiscard]] virtual std::string_view label() const noexcept { return {}; }
 
     [[nodiscard]] virtual SpawnInfo describe() const;
+    void updateAnimation(float dt) { animationTime_ += dt; }
+    float animationTime() const { return animationTime_; }
 
+    void setAnimationState(const AnimationState state);
+
+    const AnimationState& animationState() const { return animationState_; }
 protected:
     Entity(EntityId id, const Body& body, const Appearance& look) : id_{id}, body_{body}, look_{look} {}
 
@@ -36,6 +42,8 @@ private:
     EntityId id_;
     Body body_;
     Appearance look_;
+    float animationTime_  = 0.0f;
+    AnimationState animationState_ = AnimationState::IDLE;
 };
 
 }
