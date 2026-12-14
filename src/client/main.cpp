@@ -75,8 +75,10 @@ int main(int argc, char** argv) {
 
     SetTargetFPS(240);
 
+    {
     client::ClientApp app(std::move(host), port, kPeerCount);
     app.run(tps);
+    }
 
     CloseWindow();
     return EXIT_SUCCESS;

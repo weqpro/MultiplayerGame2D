@@ -97,7 +97,6 @@ void Renderer::drawEntity(const Entity& entity, bool local) const {
         DrawRectangleRec(rect, look.color);
     }
 
-    DrawRectangleRec(rect, look.color);
     if (local) {
         const Rectangle ring = {
             rect.x - LOCAL_RING_GAP, rect.y - LOCAL_RING_GAP,

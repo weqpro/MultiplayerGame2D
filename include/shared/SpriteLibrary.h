@@ -21,7 +21,7 @@ enum class SpriteKind : uint16_t {
 
 inline constexpr size_t SPRITE_KIND_SIZE = static_cast<size_t>(SpriteKind::COUNT);
 
-inline constexpr std::array<std::string_view, SPRITE_KIND_SIZE> SPRITE_NAMES {"", "zombie", "player"};
+inline constexpr std::array<std::string_view, SPRITE_KIND_SIZE> SPRITE_NAMES {"", "zombieMichael", "player"};
 
 inline std::optional<SpriteKind> parseSpriteKind(std::string_view name) {
     for (std::size_t i = 1; i < SPRITE_KIND_SIZE ; ++i)
@@ -72,7 +72,9 @@ public:
 
     //TODO: optinal exists
     const Sprite* find(const SpriteKind id) const {
-        if (id == SpriteKind::NONE) return nullptr;
+        if (id == SpriteKind::NONE) {
+            return nullptr;
+        }
         auto it = sprites_.find(id);
         return it == sprites_.end() ? nullptr : &it->second;
     }
