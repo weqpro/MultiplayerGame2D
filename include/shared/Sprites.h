@@ -14,7 +14,8 @@ namespace shared {
 
 enum class AnimationState {
     IDLE,
-    MOVING,
+    MOVING_LEFT,
+    MOVING_RIGHT,
     ATTACKING,
     COUNT
 };
@@ -22,7 +23,7 @@ enum class AnimationState {
 inline constexpr size_t ANIMATION_STATE_COUNT = static_cast<std::size_t>(AnimationState::COUNT);
 
 inline constexpr std::array<std::string_view, ANIMATION_STATE_COUNT> ANIMATION_STATE_NAMES = {
-    "idle", "walk", "attack"
+    "idle", "walkLeft", "walkRight", "attack"
 };
 
 
@@ -38,6 +39,7 @@ struct SpriteDef {
     int frameW = 32;
     int frameH = 32;
     std::array<std::optional<AnimationDef>, ANIMATION_STATE_COUNT> animations;
+    float scale = 1.0f;
 
     const AnimationDef* find(AnimationState s) const {
         const auto& a = animations[static_cast<std::size_t>(s)];
@@ -77,6 +79,9 @@ inline SpriteDef tag_invoke(boost::json::value_to_tag<SpriteDef>,
     const bj::array& size = o.at("frameSize").as_array();
     d.frameW = bj::value_to<int>(size.at(0));
     d.frameH = bj::value_to<int>(size.at(1));
+    if (const auto* p = o.if_contains("scale")) d.scale = bj::value_to<float>(*p);
+    if (d.scale <= 0.0f)
+        throw std::runtime_error("Invalid scale for " + d.sheet);
     if (d.frameW < 1 || d.frameH < 1)
         throw std::runtime_error("Invalid frameSize for " + d.sheet);
 

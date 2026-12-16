@@ -21,7 +21,7 @@ enum class SpriteKind : uint16_t {
 
 inline constexpr size_t SPRITE_KIND_SIZE = static_cast<size_t>(SpriteKind::COUNT);
 
-inline constexpr std::array<std::string_view, SPRITE_KIND_SIZE> SPRITE_NAMES {"", "zombieMichael", "player"};
+inline constexpr std::array<std::string_view, SPRITE_KIND_SIZE> SPRITE_NAMES {"", "zombieMichael", "walkyZombie"};
 
 inline std::optional<SpriteKind> parseSpriteKind(std::string_view name) {
     for (std::size_t i = 1; i < SPRITE_KIND_SIZE ; ++i)

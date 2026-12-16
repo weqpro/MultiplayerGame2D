@@ -7,6 +7,7 @@
 #include <raymath.h>
 
 #include "shared/Protocol.h"
+#include "shared/Sprites.h"
 #include "shared/entities/Entity.h"
 #include "shared/entities/EntityRegistry.h"
 #include "shared/types/EntityKind.h"
@@ -38,8 +39,12 @@ void Agent::doAct(const Controls& controls, const server::CollisionQuery& colQue
     };
     server::MoveResult res = colQuery.move(body().pos, aabb, delta, ctx);
     next.pos = res.lastValidPos;
-    if (next.pos != body().pos) {
-        setAnimationState(AnimationState::MOVING);
+    if (next.pos != body().pos && next.pos.x > body().pos.x) {
+        setAnimationState(AnimationState::MOVING_RIGHT);
+    } else if (next.pos != body().pos) {
+        setAnimationState(AnimationState::MOVING_LEFT);
+    } else {
+        setAnimationState(AnimationState::IDLE);
     }
     setBody(next);
 }

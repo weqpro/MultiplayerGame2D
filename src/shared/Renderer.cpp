@@ -80,15 +80,22 @@ void Renderer::drawEntity(const Entity& entity, bool local) const {
         look.size.x, look.size.y
     };
 
+    float visualHeight = look.size.y;
+
     bool drewSprite = false;
     if (const auto* sprite = sprites_.find(look.sprite)) {
         if (const auto* anim = sprites_.findAnim(*sprite, entity.animationState())) {
             const int frame = shared::currentFrame(*anim, entity.animationTime());
             const float fw = static_cast<float>(sprite->def.frameW);
             const float fh = static_cast<float>(sprite->def.frameH);
- 
             const Rectangle src = { frame * fw, anim->row * fh, fw, fh };
-            DrawTexturePro(sprite->texture, src, rect, Vector2{0, 0}, 0.0f, WHITE);
+
+            const float w = look.size.x * sprite->def.scale;
+            const float h = look.size.y * sprite->def.scale;
+            const Rectangle dst = { pos.x - w / 2, pos.y - h / 2, w, h };
+
+            DrawTexturePro(sprite->texture, src, dst, Vector2{0, 0}, 0.0f, WHITE);
+            visualHeight = h;
             drewSprite = true;
         }
     }
@@ -109,15 +116,15 @@ void Renderer::drawEntity(const Entity& entity, bool local) const {
                            (entity.body().health < MAX_HEALTH);
     float barOffset = 0.0f;
     if (showHpBar) {
-        drawHealthBar(pos, look.size, entity.body().health);
+        drawHealthBar(pos, Vector2{look.size.x, visualHeight}, entity.body().health);
         barOffset = HP_BAR_HEIGHT + HP_BAR_GAP;
     }
 
     const std::string label{entity.label()};
     if (!label.empty()) {
         const int width = MeasureText(label.c_str(), LABEL_FONT_SIZE);
-        const float top = pos.y - look.size.y / 2 - LABEL_GAP - barOffset
-                          - static_cast<float>(LABEL_FONT_SIZE);
+        const float top = pos.y - visualHeight / 2 - LABEL_GAP - barOffset
+                        - static_cast<float>(LABEL_FONT_SIZE);
         DrawText(label.c_str(), static_cast<int>(pos.x) - width / 2,
                  static_cast<int>(top), LABEL_FONT_SIZE,RAYWHITE);
     }

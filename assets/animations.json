@@ -5,21 +5,28 @@
       32,
       32
     ],
+    "scale": 1.25,
     "animations": {
       "idle": {
         "row": 0,
         "frameCount": 1,
         "frameDuration": 0.20
       },
-      "walk": {
+      "walkLeft": {
         "row": 0,
         "frameCount": 4,
         "frameDuration": 0.12
+      },
+      "walkRight": {
+        "row": 1,
+        "frameCount": 4,
+        "frameDuration": 0.12
       }
+
     }
   },
   "walkyZombie": {
-    "sheet": "assets/sprites/zombie.png",
+    "sheet": "assets/sprites/zombie_walk_square_32x32.png",
     "frameSize": [
       32,
       32
@@ -27,14 +34,20 @@
     "animations": {
       "idle": {
         "row": 0,
-        "frameCount": 4,
+        "frameCount": 1,
         "frameDuration": 0.20
       },
-      "walk": {
+      "walkLeft": {
+        "row": 0,
+        "frameCount": 6,
+        "frameDuration": 0.12
+      },
+      "walkRight": {
         "row": 1,
         "frameCount": 6,
         "frameDuration": 0.12
       }
+
     }
   }
 }

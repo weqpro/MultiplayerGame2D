@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <raylib.h>
+#include <random>
 
 #include "server/controllers/NetworkController.h"
 #include "server/controllers/WanderController.h"
@@ -73,9 +74,18 @@ bool ServerApp::onStartUp() {
     world_.possess<shared::KeyboardController>(host);
     hostPawn_ = host.id();
 
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<int> dist(0, 1);
     for (int i = 0; i < NPC_COUNT; ++i) {
         const Vector2 home = randomPoint(250, 550, 120, 330);
-        auto sprite = shared::parseSpriteKind("zombieMichael");
+        int bit = dist(gen);
+        std::optional<shared::SpriteKind> sprite;
+        if (bit == 0) {
+            sprite = shared::parseSpriteKind("zombieMichael");
+        } else {
+            sprite = shared::parseSpriteKind("walkyZombie");
+        }
         auto& npc = world_.spawn<shared::NPC>(shared::Body{.pos = home},
                                               shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}, .sprite = sprite.has_value() ? sprite.value() : shared::SpriteKind::NONE});
         world_.possess<ZombieController>(npc, home, NPC_LEASH, 120.0f);
