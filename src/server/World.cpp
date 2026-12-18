@@ -86,4 +86,16 @@ void World::setMap(const std::filesystem::path& mapPath) {
     DrawText("Failed to load map! Try buying a new PC", 20, 20, 20, RED);
 }
 
+
+void World::generateMap(int h, int w) {
+    auto map = worldMap_.fromBst(0, 0, w, h);
+    std::cout << "Bst completed" << std::endl;
+    if (map) {
+        worldMap_ = std::move(map.value());
+        occupancy_ = OccupancyMap(worldMap_.width(), worldMap_.height());
+        flowFields_ = FlowFieldManager(worldMap_.width(), worldMap_.height());
+        return;
+    }
+}
+
 }

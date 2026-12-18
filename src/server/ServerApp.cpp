@@ -57,7 +57,7 @@ bool ServerApp::onStartUp() {
     auto& host = world_.spawn<shared::Player>(shared::Body{.pos = {67.0f, 67.0f}},
                                               shared::Appearance{.color = randomPlayerColor()},
                                               "host");
-    world_.setMap();
+    world_.generateMap(50, 50);
     renderer_.loadAtlas();
     try {
         renderer_.loadSprites("assets/animations.json");
@@ -78,7 +78,11 @@ bool ServerApp::onStartUp() {
     std::mt19937 gen(rd());
     std::uniform_int_distribution<int> dist(0, 1);
     for (int i = 0; i < NPC_COUNT; ++i) {
-        const Vector2 home = randomPoint(250, 550, 120, 330);
+        Vector2 home;
+        while (true) {
+            home = randomPoint(250, 550, 120, 330);
+            if (!map.solid(home.x, home.y)) break;
+        }
         int bit = dist(gen);
         std::optional<shared::SpriteKind> sprite;
         if (bit == 0) {

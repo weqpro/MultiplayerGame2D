@@ -178,9 +178,9 @@ void Renderer::renderMap(const WorldMap& map, const Rectangle& view) const {
             int atlasIdx;
             switch (id) {
                 case 0: atlasIdx = GRASS_TILES[(c * 7 + r * 13) % 3]; break;
-                case 1: atlasIdx = 441; break;
-                case 2: atlasIdx = 87;  break;
-                case 3: atlasIdx = 87;  break;
+                // case 1: atlasIdx = 441; break;
+                case 2: atlasIdx = 441;  break;
+                // case 3: atlasIdx = 87;  break;
                 default: continue;
             }
             DrawTextureRec(atlas_, source(atlasIdx),

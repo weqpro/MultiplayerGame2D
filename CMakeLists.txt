@@ -61,6 +61,7 @@ add_library(GameShared STATIC
   src/shared/Renderer.cpp
   src/shared/WorldMap.cpp
   src/server/CollisionQuery.cpp
+  src/shared/Bst.cpp
 )
 
 target_include_directories(GameShared PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

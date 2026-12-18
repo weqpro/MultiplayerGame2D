@@ -7,7 +7,35 @@
 
 #include <boost/json.hpp>
 
+#include "shared/Bst.h"
+
 namespace shared {
+
+BitGrid::BitGrid(
+    const std::vector<uint16_t>& tiles,
+    uint32_t width,
+    uint32_t height,
+    std::span<const uint16_t> solidValues,
+    std::span<const uint16_t> nonSolidValues)
+    : BitGrid(width, height)
+{
+    assert(tiles.size() == size_t(width) * height);
+
+    for (uint32_t y = 0; y < height; ++y) {
+        const size_t rowOffset = size_t(y) * width;
+        for (uint32_t x = 0; x < width; ++x) {
+            const uint16_t tile = tiles[rowOffset + x];
+
+            if (std::ranges::contains(solidValues, tile)) {
+                set(x, y);
+            } else if (std::ranges::contains(nonSolidValues, tile)) {
+                // Already 0 from BitGrid(width, height)
+            } else {
+                assert(false && "Tile value not in solidValues or nonSolidValues");
+            }
+        }
+    }
+}
 
 std::expected<WorldMap, WorldMap::MapError> WorldMap::fromFile(const std::filesystem::path& filepath) {
     std::ifstream file(filepath, std::ios::in | std::ios::binary);
@@ -85,8 +113,7 @@ std::expected<WorldMap, WorldMap::MapError> WorldMap::fromJson(std::string_view 
             const auto& row_str = row_val.get_string();
             size_t x = 0;
             std::string_view sv(row_str.data(), row_str.size());
-            while (!sv.empty() && x < width) {
-                auto sep = sv.find(',');
+            while (!sv.empty() && x < width) { auto sep = sv.find(',');
                 auto token = sv.substr(0, sep);
                 uint16_t tile_id = 0;
                 for (char c : token) {
@@ -162,6 +189,21 @@ std::expected<WorldMap, WorldMap::MapError>  WorldMap::fromNetwork(shared::MapMe
     }
     return map;
 }
+
+std::expected<WorldMap, WorldMap::MapError> WorldMap::fromBst(float x, float y, int w, int h) {
+    BstMap map_ {x, y, w, h};
+    map_.generateMap();
+    std::cout << "Inside map generated" << std::endl;
+    map_.connectCaves();
+    std::cout << "Caves connected" << std::endl;
+    auto grid = map_.getGrid();
+    std::array<uint16_t, 1> solid {0};
+    std::array<uint16_t, 1> non_solid {1};
+    auto col = BitGrid(grid, w, h, solid, non_solid);
+    auto map = WorldMap(static_cast<size_t>(w), static_cast<size_t>(h), grid, std::move(col));
+    return map;
+}
+
 
 }
 

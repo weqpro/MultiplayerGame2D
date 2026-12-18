@@ -18,6 +18,11 @@ public:
     BitGrid(BitGrid&& o) noexcept
     : w_(std::exchange(o.w_, 0)), h_(std::exchange(o.h_, 0)),
       wordsPerRow_(std::exchange(o.wordsPerRow_, 0)), bits_(std::move(o.bits_)) {}
+    BitGrid(const std::vector<uint16_t>& tiles,
+            uint32_t width,
+            uint32_t height,
+            std::span<const uint16_t> solidValues,
+            std::span<const uint16_t> nonSolidValues);
     BitGrid(const BitGrid& other) = delete;
     BitGrid& operator=(BitGrid&& o) noexcept;
     BitGrid& operator=(const BitGrid& o) = delete;
@@ -71,6 +76,7 @@ public:
     static std::expected<WorldMap, MapError> fromFile(const std::filesystem::path &filepath);
     static std::expected<WorldMap, MapError> fromJson(std::string_view json);
     static std::expected<WorldMap, MapError> fromNetwork(shared::MapMessage map);
+    static std::expected<WorldMap, MapError> fromBst(float x, float y, int w, int h);
     size_t width()  const { return width_; }
     size_t height() const { return height_; }
     const std::vector<uint16_t>& layer() const {return layer_; }
