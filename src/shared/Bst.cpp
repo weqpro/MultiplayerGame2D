@@ -106,6 +106,8 @@ public:
         collectLeaves(root_);
         carveCaves();
         connectCaves();
+        smoothCaves(5);
+        repairConnectivity(10);
         return {std::move(grid_), buildLayout()};
     }
 
@@ -115,6 +117,8 @@ private:
     void carveCaves();
     std::vector<Ellipse> buildCave(const Node& leaf);
     void connectCaves();
+    void smoothCaves(int steps);
+    void repairConnectivity(int minPocketSize);
     Layout buildLayout() const;
 
     int width_;
@@ -135,6 +139,157 @@ private:
     std::vector<uint16_t> grid_;
 };
 
+void Generator::smoothCaves(int steps) {
+    if (width_ < 3 || height_ < 3 || steps <= 0) {
+        return;
+    }
+    std::vector<uint16_t> next(grid_.size(), 0);
+
+    for (int s = 0; s < steps; ++s) {
+        for (int y = 1; y < height_ - 1; ++y) {
+            const uint16_t* up  = &grid_[(y - 1) * width_];
+            const uint16_t* mid = &grid_[y * width_];
+            const uint16_t* dn  = &grid_[(y + 1) * width_];
+            uint16_t* out       = &next[y * width_];
+
+            for (int x = 1; x < width_ - 1; ++x) {
+                const uint16_t floorSum =
+                    up[x - 1]  + up[x]  + up[x + 1] +
+                    mid[x - 1] + mid[x] + mid[x + 1] +
+                    dn[x - 1]  + dn[x]  + dn[x + 1];
+
+                out[x] = static_cast<uint16_t>(floorSum >= 5);
+            }
+        }
+        std::swap(grid_, next);
+    }
+}
+void Generator::repairConnectivity(int minPocketSize) {
+    if (width_ < 3 || height_ < 3) {
+        return;
+    }
+
+    const int total = width_ * height_;
+    const int dx[4] = {1, -1, 0, 0};
+    const int dy[4] = {0, 0, 1, -1};
+
+    std::vector<int> regionId(total);
+    std::vector<int> parent(total);
+    std::vector<int> queue;
+    queue.reserve(total);
+
+    while (true) {
+        std::fill(regionId.begin(), regionId.end(), -1);
+        std::vector<std::vector<int>> regions;
+
+        for (int y = 1; y < height_ - 1; ++y) {
+            for (int x = 1; x < width_ - 1; ++x) {
+                const int start = y * width_ + x;
+                if (grid_[start] == 0 || regionId[start] != -1) {
+                    continue;
+                }
+
+                const int id = static_cast<int>(regions.size());
+                regions.emplace_back();
+                auto& cells = regions.back();
+
+                queue.clear();
+                queue.push_back(start);
+                regionId[start] = id;
+
+                for (size_t head = 0; head < queue.size(); ++head) {
+                    const int cur = queue[head];
+                    cells.push_back(cur);
+
+                    const int cx = cur % width_;
+                    const int cy = cur / width_;
+
+                    for (int d = 0; d < 4; ++d) {
+                        const int nx = cx + dx[d];
+                        const int ny = cy + dy[d];
+                        if (nx <= 0 || nx >= width_ - 1 || ny <= 0 || ny >= height_ - 1) {
+                            continue;
+                        }
+                        const int next = ny * width_ + nx;
+                        if (grid_[next] != 0 && regionId[next] == -1) {
+                            regionId[next] = id;
+                            queue.push_back(next);
+                        }
+                    }
+                }
+            }
+        }
+
+        int mainRegion = -1;
+        size_t maxSize = 0;
+        int validRegionCount = 0;
+
+        for (int id = 0; id < static_cast<int>(regions.size()); ++id) {
+            if (static_cast<int>(regions[id].size()) < minPocketSize) {
+                for (int idx : regions[id]) {
+                    grid_[idx] = 0;
+                    regionId[idx] = -1;
+                }
+            } else {
+                ++validRegionCount;
+                if (regions[id].size() > maxSize) {
+                    maxSize = regions[id].size();
+                    mainRegion = id;
+                }
+            }
+        }
+
+        if (validRegionCount <= 1) {
+            break;
+        }
+
+        std::fill(parent.begin(), parent.end(), -1);
+        queue.clear();
+
+        for (int idx : regions[mainRegion]) {
+            parent[idx] = idx;
+            queue.push_back(idx);
+        }
+
+        int targetIdx = -1;
+        for (size_t head = 0; head < queue.size() && targetIdx == -1; ++head) {
+            const int cur = queue[head];
+            const int cx = cur % width_;
+            const int cy = cur / width_;
+
+            for (int d = 0; d < 4; ++d) {
+                const int nx = cx + dx[d];
+                const int ny = cy + dy[d];
+                if (nx <= 0 || nx >= width_ - 1 || ny <= 0 || ny >= height_ - 1) {
+                    continue;
+                }
+
+                const int next = ny * width_ + nx;
+                if (parent[next] != -1) {
+                    continue;
+                }
+
+                parent[next] = cur;
+
+                if (regionId[next] != -1 && regionId[next] != mainRegion) {
+                    targetIdx = next;
+                    break;
+                }
+
+                queue.push_back(next);
+            }
+        }
+
+        if (targetIdx == -1) {
+        }
+
+        int cur = parent[targetIdx];
+        while (cur != -1 && regionId[cur] != mainRegion) {
+            grid_[cur] = 1;
+            cur = parent[cur];
+        }
+    }
+}
 void Generator::split(Node& node, int depth) {
     if (depth >= conf_.maxDepth) {
         return;
