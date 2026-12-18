@@ -30,7 +30,7 @@ constexpr Color PLAYER_COLORS[] = {
     DARKGRAY, MAROON, ORANGE, DARKGREEN, DARKBLUE, DARKPURPLE, DARKBROWN
 };
 
-constexpr int NPC_COUNT = 67;
+constexpr int NPC_COUNT = 0;
 
 constexpr float NPC_LEASH = 120.0f;
 
@@ -54,20 +54,30 @@ bool ServerApp::onStartUp() {
     std::cout << "Server listening on port " << port_
               << " (up to " << peerCount_ << " peers).\n";
 
-    auto& host = world_.spawn<shared::Player>(shared::Body{.pos = {67.0f, 67.0f}},
+    Vector2 spawn {};
+    world_.generateMap(50, 50, spawn);
+    renderer_.loadAtlas();
+    
+    const auto& map = world_.worldMap();
+
+    constexpr float TILE = 16.0f;
+    Vector2 hostPos;
+    while (true) {
+        hostPos = randomPoint(20, 500, 20, 500);
+        if (!map.solid(std::floor(hostPos.x/TILE), std::floor(hostPos.y/TILE))) { break;}
+    }
+
+    auto& host = world_.spawn<shared::Player>(shared::Body{.pos = hostPos},
                                               shared::Appearance{.color = randomPlayerColor()},
                                               "host");
-    world_.generateMap(50, 50);
-    renderer_.loadAtlas();
+    std::cout << "Map generated" << std::endl;
     try {
         renderer_.loadSprites("assets/animations.json");
     } catch (...) {
         std::cerr << "Failed to load sprites" << std::endl;
     }
 
-    constexpr float TILE = 16.0f;
     auto& [cam, camCtrl] = world_.camera();
-    const auto& map = world_.worldMap();
     camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE, static_cast<float>(map.height()) * TILE};
     camCtrl.snapTo(cam, host.body().pos);
 

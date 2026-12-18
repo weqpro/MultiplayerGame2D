@@ -76,7 +76,7 @@ public:
     static std::expected<WorldMap, MapError> fromFile(const std::filesystem::path &filepath);
     static std::expected<WorldMap, MapError> fromJson(std::string_view json);
     static std::expected<WorldMap, MapError> fromNetwork(shared::MapMessage map);
-    static std::expected<WorldMap, MapError> fromBst(float x, float y, int w, int h);
+    static std::expected<WorldMap, MapError> fromBst(float x, float y, int w, int h, Vector2& spawn);
     size_t width()  const { return width_; }
     size_t height() const { return height_; }
     const std::vector<uint16_t>& layer() const {return layer_; }

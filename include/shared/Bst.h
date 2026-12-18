@@ -69,6 +69,7 @@ public:
     void connectCaves();
     static std::vector<std::pair<int, int>> buildMst(const std::vector<Vector2>& centers);
     std::vector<uint16_t> getGrid() { return grid_; }
+    std::vector<Vector2>& getCenters() { return centers_;}
 private:
     std::random_device rd_;
     std::mt19937 gen_;

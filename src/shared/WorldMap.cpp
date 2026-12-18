@@ -190,7 +190,7 @@ std::expected<WorldMap, WorldMap::MapError>  WorldMap::fromNetwork(shared::MapMe
     return map;
 }
 
-std::expected<WorldMap, WorldMap::MapError> WorldMap::fromBst(float x, float y, int w, int h) {
+std::expected<WorldMap, WorldMap::MapError> WorldMap::fromBst(float x, float y, int w, int h, Vector2& spawn) {
     BstMap map_ {x, y, w, h};
     map_.generateMap();
     std::cout << "Inside map generated" << std::endl;
@@ -201,6 +201,7 @@ std::expected<WorldMap, WorldMap::MapError> WorldMap::fromBst(float x, float y, 
     std::array<uint16_t, 1> non_solid {1};
     auto col = BitGrid(grid, w, h, solid, non_solid);
     auto map = WorldMap(static_cast<size_t>(w), static_cast<size_t>(h), grid, std::move(col));
+    spawn = map_.getCenters()[3];
     return map;
 }
 

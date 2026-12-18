@@ -1,5 +1,6 @@
 #include "server/World.h"
 
+#include <raylib.h>
 #include <utility>
 
 #include "shared/entities/Entity.h"
@@ -87,9 +88,8 @@ void World::setMap(const std::filesystem::path& mapPath) {
 }
 
 
-void World::generateMap(int h, int w) {
-    auto map = worldMap_.fromBst(0, 0, w, h);
-    std::cout << "Bst completed" << std::endl;
+void World::generateMap(int h, int w, Vector2& spawn) {
+    auto map = worldMap_.fromBst(0, 0, w, h, spawn);
     if (map) {
         worldMap_ = std::move(map.value());
         occupancy_ = OccupancyMap(worldMap_.width(), worldMap_.height());

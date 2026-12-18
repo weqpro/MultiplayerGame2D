@@ -74,7 +74,7 @@ public:
     [[nodiscard]] CameraWrapper& camera() noexcept { return cam_; }
     [[nodiscard]] const CameraWrapper& camera() const noexcept { return cam_; }
     void setMap(const std::filesystem::path& mapPath = "assets/test_map.json");
-    void generateMap(int h, int w);
+    void generateMap(int h, int w, Vector2& spawn);
 
 private:
     // Despawns every agent at 0 health. Runs after all actions, so same-tick hits all land.

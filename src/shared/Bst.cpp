@@ -61,8 +61,8 @@ void Node::split() {
         left = std::make_unique<Node>(x, y, h, cut, conf_, gen_,  depth_+1);
         right = std::make_unique<Node>(x + cut, y, h, w - cut, conf_, gen_, depth_+1);
     } else {
-        left = std::make_unique<Node>(x, y, w, cut, conf_, gen_, depth_+1);
-        right = std::make_unique<Node>(x, y + cut, w, h - cut, conf_, gen_, depth_+1);
+        left = std::make_unique<Node>(x, y, cut, w, conf_, gen_, depth_+1);
+        right = std::make_unique<Node>(x, y + cut, h - cut, w, conf_, gen_, depth_+1);
     }
 
     left->split();
