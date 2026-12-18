@@ -1,155 +1,54 @@
 #include "shared/Bst.h"
 
-#include <cstdlib>
-#include <random>
-#include <ranges>
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <random>
+#include <utility>
 
-namespace shared {
+namespace shared::bsp {
 
 namespace {
 
-static float distSq(Vector2 a, Vector2 b) {
+constexpr float WIGGLE_PROBABILITY = 0.20;
+constexpr float BORDER_EPS = 1e-3f;
+
+float distSq(Vector2 a, Vector2 b) {
     const float dx = a.x - b.x;
     const float dy = a.y - b.y;
     return dx * dx + dy * dy;
-
 }
 
-constexpr float WIGGLE_PROBABILITY = 0.20;
-
-}
-bool Node::isLeaf() {
-    return !left && !right;
-}
-
-std::vector<Node*> Node::getLeaves() {
-    if (isLeaf()) return {this};
-    auto leaves = left->getLeaves();
-    std::ranges::copy(right->getLeaves(), std::back_inserter(leaves));
-    return leaves;
+// Shared by the corridor carver and the layout, so Leaf::centerTile is always a carved tile.
+std::pair<int, int> centerTile(Vector2 c, int width, int height) {
+    return {
+        std::clamp(static_cast<int>(c.x), 1, width - 2),
+        std::clamp(static_cast<int>(c.y), 1, height - 2)
+    };
 }
 
-void Node::split() {
-    if (depth_ >= conf_.maxDepth) {
-        return;
-    }
-    if (depth_ > 2 && realDist_(gen_) < conf_.earlyStopChance) {
-        return;
-    }
-    bool splitVertical;
-    if (w > 1.25 * h) {
-        splitVertical = true;
-    } else if (h > 1.25 * w) {
-        splitVertical = false;
-    } else {
-        splitVertical = boolDist_(gen_);
-    }
+struct Node {
+    float x = 0;
+    float y = 0;
+    float w = 0;
+    float h = 0;
+    std::unique_ptr<Node> left;
+    std::unique_ptr<Node> right;
+    bool hasCave = false;
 
-    auto length = splitVertical ? w : h; 
-    auto low = std::max(conf_.minSize, length * conf_.skewRange.x);
-    auto high= std::min(length - conf_.minSize, length * conf_.skewRange.y);
+    bool isLeaf() const { return !left && !right; }
+    Vector2 center() const { return {x + w * 0.5f, y + h * 0.5f}; }
+};
 
-    if (low >= high) {
-        return;
-    }
+struct Ellipse {
+    Vector2 center{};
+    Vector2 radius{};
+};
 
-    std::uniform_real_distribution<float> dist(low, high);
-    auto cut = dist(gen_);
-
-    if (splitVertical) {
-        left = std::make_unique<Node>(x, y, h, cut, conf_, gen_,  depth_+1);
-        right = std::make_unique<Node>(x + cut, y, h, w - cut, conf_, gen_, depth_+1);
-    } else {
-        left = std::make_unique<Node>(x, y, cut, w, conf_, gen_, depth_+1);
-        right = std::make_unique<Node>(x, y + cut, h - cut, w, conf_, gen_, depth_+1);
-    }
-
-    left->split();
-    right->split();
-}
-
-void BstMap::generateMap() {
-    root_.split();
-    leaves_ = root_.getLeaves();
-
-    grid_.assign(width_ * height_, 0);
-
-    for (auto* leaf : leaves_) {
-        if (realDist_(gen_) >= conf_.emptyLeafChance) {
-            leaf->hasCave = true;
-            centers_.push_back({leaf->x + leaf->w * 0.5f, leaf->y + leaf->h * 0.5f});
-        } else {
-            continue;
-        }
-
-        auto ellipses = buildCave(*leaf);
-        if (ellipses.empty()) {
-            continue;
-        }
-
-        const int leafXStart = std::max(0, static_cast<int>(std::ceil(leaf->x + conf_.margin)));
-        const int leafXEnd   = std::min(width_, static_cast<int>(std::floor(leaf->x + leaf->w - conf_.margin)));
-        const int leafYStart = std::max(0, static_cast<int>(std::ceil(leaf->y + conf_.margin)));
-        const int leafYEnd   = std::min(height_, static_cast<int>(std::floor(leaf->y + leaf->h - conf_.margin)));
-
-        for (const auto& e : ellipses) {
-            if (e.radius.x <= 0.0f || e.radius.y <= 0.0f) continue;
-
-            const int y0 = std::max(leafYStart, static_cast<int>(std::ceil(e.center.y - e.radius.y)));
-            const int y1 = std::min(leafYEnd,   static_cast<int>(std::floor(e.center.y + e.radius.y)) + 1);
-            const float invRy = 1.0f / e.radius.y;
-
-            for (int y = y0; y < y1; ++y) {
-                const float dy = (static_cast<float>(y) - e.center.y) * invRy;
-                const float rem = 1.0f - dy * dy;
-                if (rem < 0.0f) continue;
-
-                const float halfW = e.radius.x * std::sqrt(rem);
-                const int x0 = std::max(leafXStart, static_cast<int>(std::ceil(e.center.x - halfW)));
-                const int x1 = std::min(leafXEnd,   static_cast<int>(std::floor(e.center.x + halfW)) + 1);
-
-                const int rowOffset = y * width_;
-                for (int x = x0; x < x1; ++x) {
-                    if (realDist_(gen_) < conf_.fillChance) {
-                        grid_[rowOffset + x] = 1;
-                    }
-                }
-            }
-        }
-    }
-}
-
-std::vector<Ellipse> BstMap::buildCave(Node& leaf) {
-    auto innerWidth = leaf.w - conf_.margin * 2;
-    auto innerHeight = leaf.h - conf_.margin * 2;
-
-    if (innerWidth < 3 && innerHeight < 3) {
-        //TODO: check if possible and handle
-        return {};
-    }
-
-    std::vector<Ellipse> ellipses;
-    ellipses.emplace_back(leaf.x + leaf.w/2, leaf.y + leaf.h/2, innerWidth * radiusDist_(gen_), innerHeight * radiusDist_(gen_));
-
-    auto numEllipses = numElipses_[lobeDist_(gen_)];
-    for (int i = 0; i < numEllipses; ++i) {
-        auto lobe_rx = ellipses[0].radius.x * lobeOffsetDist_(gen_);
-        auto lobe_ry = ellipses[0].radius.y * lobeOffsetDist_(gen_);
-
-        auto max_ox = std::max(0.0, (innerWidth / 2.0) - lobe_rx);
-        auto max_oy = std::max(0.0, (innerHeight / 2.0) - lobe_ry);
-        auto random_for_ox = std::uniform_real_distribution<float>(-max_ox, max_ox);
-        auto random_for_oy = std::uniform_real_distribution<float>(-max_oy, max_oy);
-        auto ox = random_for_ox(gen_);
-        auto oy = random_for_oy(gen_);
-
-        ellipses.emplace_back(ellipses[0].center.x + ox, ellipses[0].center.y + oy, lobe_rx, lobe_ry);
-    }
-    return ellipses;
-}
-
-std::vector<std::pair<int, int>> BstMap::buildMst(const std::vector<Vector2>& centers) {
+std::vector<std::pair<int, int>> buildMst(const std::vector<Vector2>& centers) {
     const int n = static_cast<int>(centers.size());
     std::vector<std::pair<int, int>> edges;
     if (n < 2) {
@@ -195,26 +94,185 @@ std::vector<std::pair<int, int>> BstMap::buildMst(const std::vector<Vector2>& ce
     return edges;
 }
 
-void BstMap::connectCaves() {
+class Generator {
+public:
+    Generator(int width, int height, const BstConfig& conf, uint32_t seed)
+        : width_{width}, height_{height}, conf_{conf}, gen_{seed},
+          radiusDist_{conf.minR, conf.maxR},
+          root_{.x = 0, .y = 0, .w = static_cast<float>(width), .h = static_cast<float>(height)} {}
+
+    Result run() {
+        split(root_, 0);
+        collectLeaves(root_);
+        carveCaves();
+        connectCaves();
+        return {std::move(grid_), buildLayout()};
+    }
+
+private:
+    void split(Node& node, int depth);
+    void collectLeaves(Node& node);
+    void carveCaves();
+    std::vector<Ellipse> buildCave(const Node& leaf);
+    void connectCaves();
+    Layout buildLayout() const;
+
+    int width_;
+    int height_;
+    BstConfig conf_;
+    std::mt19937 gen_;
+    std::uniform_real_distribution<float> realDist_{0, 1};
+    std::bernoulli_distribution boolDist_;
+    std::uniform_real_distribution<float> radiusDist_;
+    std::uniform_real_distribution<float> lobeOffsetDist_{0.4, 0.7};
+    std::discrete_distribution<int> lobeDist_{0.3, 0.45, 0.25}; //TODO: remove magic numbers
+    std::uniform_int_distribution<int> directionDist_{0, 3};
+    std::array<int, 3> numEllipses_{0, 1, 2};
+
+    Node root_;
+    std::vector<Node*> leaves_;
+    std::vector<Vector2> centers_;
+    std::vector<uint16_t> grid_;
+};
+
+void Generator::split(Node& node, int depth) {
+    if (depth >= conf_.maxDepth) {
+        return;
+    }
+    if (depth > 2 && realDist_(gen_) < conf_.earlyStopChance) {
+        return;
+    }
+    bool splitVertical;
+    if (node.w > 1.25 * node.h) {
+        splitVertical = true;
+    } else if (node.h > 1.25 * node.w) {
+        splitVertical = false;
+    } else {
+        splitVertical = boolDist_(gen_);
+    }
+
+    const float length = splitVertical ? node.w : node.h;
+    const float low = std::max(conf_.minSize, length * conf_.skewRange.x);
+    const float high = std::min(length - conf_.minSize, length * conf_.skewRange.y);
+
+    if (low >= high) {
+        return;
+    }
+
+    std::uniform_real_distribution<float> dist(low, high);
+    const float cut = dist(gen_);
+
+    if (splitVertical) {
+        node.left = std::make_unique<Node>(Node{.x = node.x, .y = node.y, .w = cut, .h = node.h});
+        node.right = std::make_unique<Node>(Node{.x = node.x + cut, .y = node.y, .w = node.w - cut, .h = node.h});
+    } else {
+        node.left = std::make_unique<Node>(Node{.x = node.x, .y = node.y, .w = node.w, .h = cut});
+        node.right = std::make_unique<Node>(Node{.x = node.x, .y = node.y + cut, .w = node.w, .h = node.h - cut});
+    }
+
+    split(*node.left, depth + 1);
+    split(*node.right, depth + 1);
+}
+
+void Generator::collectLeaves(Node& node) {
+    if (node.isLeaf()) {
+        leaves_.push_back(&node);
+        return;
+    }
+    collectLeaves(*node.left);
+    collectLeaves(*node.right);
+}
+
+void Generator::carveCaves() {
+    grid_.assign(static_cast<size_t>(width_) * height_, WALL);
+
+    for (auto* leaf : leaves_) {
+        if (realDist_(gen_) >= conf_.emptyLeafChance) {
+            leaf->hasCave = true;
+            centers_.push_back(leaf->center());
+        } else {
+            continue;
+        }
+
+        auto ellipses = buildCave(*leaf);
+        if (ellipses.empty()) {
+            continue;
+        }
+
+        const int leafXStart = std::max(0, static_cast<int>(std::ceil(leaf->x + conf_.margin)));
+        const int leafXEnd   = std::min(width_, static_cast<int>(std::floor(leaf->x + leaf->w - conf_.margin)));
+        const int leafYStart = std::max(0, static_cast<int>(std::ceil(leaf->y + conf_.margin)));
+        const int leafYEnd   = std::min(height_, static_cast<int>(std::floor(leaf->y + leaf->h - conf_.margin)));
+
+        for (const auto& e : ellipses) {
+            if (e.radius.x <= 0.0f || e.radius.y <= 0.0f) continue;
+
+            const int y0 = std::max(leafYStart, static_cast<int>(std::ceil(e.center.y - e.radius.y)));
+            const int y1 = std::min(leafYEnd,   static_cast<int>(std::floor(e.center.y + e.radius.y)) + 1);
+            const float invRy = 1.0f / e.radius.y;
+
+            for (int y = y0; y < y1; ++y) {
+                const float dy = (static_cast<float>(y) - e.center.y) * invRy;
+                const float rem = 1.0f - dy * dy;
+                if (rem < 0.0f) continue;
+
+                const float halfW = e.radius.x * std::sqrt(rem);
+                const int x0 = std::max(leafXStart, static_cast<int>(std::ceil(e.center.x - halfW)));
+                const int x1 = std::min(leafXEnd,   static_cast<int>(std::floor(e.center.x + halfW)) + 1);
+
+                const int rowOffset = y * width_;
+                for (int x = x0; x < x1; ++x) {
+                    if (realDist_(gen_) < conf_.fillChance) {
+                        grid_[rowOffset + x] = FLOOR;
+                    }
+                }
+            }
+        }
+    }
+}
+
+std::vector<Ellipse> Generator::buildCave(const Node& leaf) {
+    const float innerWidth = leaf.w - conf_.margin * 2;
+    const float innerHeight = leaf.h - conf_.margin * 2;
+
+    if (innerWidth < 3 && innerHeight < 3) {
+        //TODO: check if possible and handle
+        return {};
+    }
+
+    std::vector<Ellipse> ellipses;
+    ellipses.push_back({leaf.center(), {innerWidth * radiusDist_(gen_), innerHeight * radiusDist_(gen_)}});
+
+    const int lobes = numEllipses_[lobeDist_(gen_)];
+    for (int i = 0; i < lobes; ++i) {
+        const float lobeRx = ellipses[0].radius.x * lobeOffsetDist_(gen_);
+        const float lobeRy = ellipses[0].radius.y * lobeOffsetDist_(gen_);
+
+        const float maxOx = std::max(0.0f, innerWidth / 2.0f - lobeRx);
+        const float maxOy = std::max(0.0f, innerHeight / 2.0f - lobeRy);
+        std::uniform_real_distribution<float> oxDist(-maxOx, maxOx);
+        std::uniform_real_distribution<float> oyDist(-maxOy, maxOy);
+        const float ox = oxDist(gen_);
+        const float oy = oyDist(gen_);
+
+        ellipses.push_back({{ellipses[0].center.x + ox, ellipses[0].center.y + oy}, {lobeRx, lobeRy}});
+    }
+    return ellipses;
+}
+
+void Generator::connectCaves() {
     if (width_ < 3 || height_ < 3) {
         return;
     }
 
-    auto edges = buildMst(centers_);
-    for (const auto& e : edges) {
-        std::pair<int, int> pos = {
-            std::clamp(static_cast<int>(centers_[e.first].x), 1, width_ - 2),
-            std::clamp(static_cast<int>(centers_[e.first].y), 1, height_ - 2)
-        };
-        std::pair<int, int> target = {
-            std::clamp(static_cast<int>(centers_[e.second].x), 1, width_ - 2),
-            std::clamp(static_cast<int>(centers_[e.second].y), 1, height_ - 2)
-        };
+    for (const auto& [from, to] : buildMst(centers_)) {
+        auto pos = centerTile(centers_[from], width_, height_);
+        const auto target = centerTile(centers_[to], width_, height_);
 
-        grid_[pos.second * width_ + pos.first] = 1;
+        grid_[pos.second * width_ + pos.first] = FLOOR;
 
         int maxSteps = (width_ + height_) * 4;
-        while ((pos.first != target.first || pos.second != target.second) && maxSteps-- > 0) {
+        while (pos != target && maxSteps-- > 0) {
             if (realDist_(gen_) < WIGGLE_PROBABILITY) {
                 switch (directionDist_(gen_)) {
                     case 0: pos.first++;  break;
@@ -233,10 +291,42 @@ void BstMap::connectCaves() {
 
             pos.first  = std::clamp(pos.first, 1, width_ - 2);
             pos.second = std::clamp(pos.second, 1, height_ - 2);
-            grid_[pos.second * width_ + pos.first] = 1;
+            grid_[pos.second * width_ + pos.first] = FLOOR;
         }
     }
 }
 
+Layout Generator::buildLayout() const {
+    Layout layout{.width = width_, .height = height_};
+    layout.leaves.reserve(leaves_.size());
+
+    for (const Node* leaf : leaves_) {
+        const auto [tx, ty] = centerTile(leaf->center(), width_, height_);
+        const bool touchesBorder =
+            leaf->x <= root_.x + BORDER_EPS ||
+            leaf->y <= root_.y + BORDER_EPS ||
+            leaf->x + leaf->w >= root_.x + root_.w - BORDER_EPS ||
+            leaf->y + leaf->h >= root_.y + root_.h - BORDER_EPS;
+
+        layout.leaves.push_back({
+            .rect = {leaf->x, leaf->y, leaf->w, leaf->h},
+            .center = leaf->center(),
+            .centerTile = {static_cast<float>(tx), static_cast<float>(ty)},
+            .hasCave = leaf->hasCave,
+            .touchesBorder = touchesBorder,
+        });
+    }
+    return layout;
 }
 
+} // namespace
+
+Result generate(int width, int height, const BstConfig& conf, std::optional<uint32_t> seed) {
+    const uint32_t actualSeed = seed.value_or(std::random_device{}());
+    if (!seed) {
+        std::cout << "BSP map seed: " << actualSeed << std::endl;
+    }
+    return Generator{width, height, conf, actualSeed}.run();
+}
+
+} // namespace shared::bsp

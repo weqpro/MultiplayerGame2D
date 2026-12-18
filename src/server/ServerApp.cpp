@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <string>
 #include <raylib.h>
@@ -43,6 +44,23 @@ Vector2 randomPoint(int minX, int maxX, int minY, int maxY) {
     return {static_cast<float>(GetRandomValue(minX, maxX)), static_cast<float>(GetRandomValue(minY, maxY))};
 }
 
+constexpr float TILE = static_cast<float>(shared::Renderer::TILE);
+
+constexpr int SPAWN_ATTEMPTS = 100;
+
+// Random pixel position on a non-solid tile, or nullopt after SPAWN_ATTEMPTS misses.
+std::optional<Vector2> randomFloorPoint(const shared::WorldMap& map) {
+    const int maxX = static_cast<int>(static_cast<float>(map.width()) * TILE) - 1;
+    const int maxY = static_cast<int>(static_cast<float>(map.height()) * TILE) - 1;
+    for (int i = 0; i < SPAWN_ATTEMPTS; ++i) {
+        const Vector2 p = randomPoint(0, maxX, 0, maxY);
+        if (!map.solid(static_cast<int>(p.x / TILE), static_cast<int>(p.y / TILE))) {
+            return p;
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 ServerApp::ServerApp(uint16_t port, size_t peerCount)
@@ -54,20 +72,18 @@ bool ServerApp::onStartUp() {
     std::cout << "Server listening on port " << port_
               << " (up to " << peerCount_ << " peers).\n";
 
-    Vector2 spawn {};
-    world_.generateMap(50, 50, spawn);
+    world_.generateMap(50, 50);
     renderer_.loadAtlas();
     
     const auto& map = world_.worldMap();
 
-    constexpr float TILE = 16.0f;
-    Vector2 hostPos;
-    while (true) {
-        hostPos = randomPoint(20, 500, 20, 500);
-        if (!map.solid(std::floor(hostPos.x/TILE), std::floor(hostPos.y/TILE))) { break;}
+    const auto hostPos = randomFloorPoint(map);
+    if (!hostPos) {
+        std::cerr << "No floor tile found for the host" << std::endl;
+        return false;
     }
 
-    auto& host = world_.spawn<shared::Player>(shared::Body{.pos = hostPos},
+    auto& host = world_.spawn<shared::Player>(shared::Body{.pos = *hostPos},
                                               shared::Appearance{.color = randomPlayerColor()},
                                               "host");
     std::cout << "Map generated" << std::endl;
@@ -88,11 +104,11 @@ bool ServerApp::onStartUp() {
     std::mt19937 gen(rd());
     std::uniform_int_distribution<int> dist(0, 1);
     for (int i = 0; i < NPC_COUNT; ++i) {
-        Vector2 home;
-        while (true) {
-            home = randomPoint(250, 550, 120, 330);
-            if (!map.solid(home.x, home.y)) break;
+        const auto spot = randomFloorPoint(map);
+        if (!spot) {
+            continue;
         }
+        const Vector2 home = *spot;
         int bit = dist(gen);
         std::optional<shared::SpriteKind> sprite;
         if (bit == 0) {

@@ -7,7 +7,6 @@
 
 #include <boost/json.hpp>
 
-#include "shared/Bst.h"
 
 namespace shared {
 
@@ -190,19 +189,14 @@ std::expected<WorldMap, WorldMap::MapError>  WorldMap::fromNetwork(shared::MapMe
     return map;
 }
 
-std::expected<WorldMap, WorldMap::MapError> WorldMap::fromBst(float x, float y, int w, int h, Vector2& spawn) {
-    BstMap map_ {x, y, w, h};
-    map_.generateMap();
-    std::cout << "Inside map generated" << std::endl;
-    map_.connectCaves();
-    std::cout << "Caves connected" << std::endl;
-    auto grid = map_.getGrid();
-    std::array<uint16_t, 1> solid {0};
-    std::array<uint16_t, 1> non_solid {1};
-    auto col = BitGrid(grid, w, h, solid, non_solid);
-    auto map = WorldMap(static_cast<size_t>(w), static_cast<size_t>(h), grid, std::move(col));
-    spawn = map_.getCenters()[3];
-    return map;
+std::expected<WorldMap, WorldMap::MapError> WorldMap::fromGrid(size_t width, size_t height, std::vector<uint16_t> grid,
+                                                              std::span<const uint16_t> solidValues,
+                                                              std::span<const uint16_t> nonSolidValues) {
+    if (width == 0 || height == 0 || grid.size() != width * height) {
+        return std::unexpected(MapError::SizeMismatch);
+    }
+    BitGrid collisions(grid, static_cast<uint32_t>(width), static_cast<uint32_t>(height), solidValues, nonSolidValues);
+    return WorldMap(width, height, std::move(grid), std::move(collisions));
 }
 
 

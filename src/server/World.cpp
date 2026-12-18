@@ -1,5 +1,7 @@
 #include "server/World.h"
 
+#include <array>
+#include <iostream>
 #include <raylib.h>
 #include <utility>
 
@@ -79,6 +81,7 @@ void World::setMap(const std::filesystem::path& mapPath) {
         auto map = worldMap_.fromFile(mapPath);
         if (map) {
             worldMap_ = std::move(map.value());
+            layout_ = {};
             occupancy_ = OccupancyMap(worldMap_.width(), worldMap_.height());
             flowFields_ = FlowFieldManager(worldMap_.width(), worldMap_.height());
             return;
@@ -88,14 +91,19 @@ void World::setMap(const std::filesystem::path& mapPath) {
 }
 
 
-void World::generateMap(int h, int w, Vector2& spawn) {
-    auto map = worldMap_.fromBst(0, 0, w, h, spawn);
-    if (map) {
-        worldMap_ = std::move(map.value());
-        occupancy_ = OccupancyMap(worldMap_.width(), worldMap_.height());
-        flowFields_ = FlowFieldManager(worldMap_.width(), worldMap_.height());
+void World::generateMap(int width, int height, std::optional<uint32_t> seed) {
+    auto [grid, layout] = shared::bsp::generate(width, height, {}, seed);
+    constexpr std::array SOLID{shared::bsp::WALL};
+    constexpr std::array NON_SOLID{shared::bsp::FLOOR};
+    auto map = shared::WorldMap::fromGrid(width, height, std::move(grid), SOLID, NON_SOLID);
+    if (!map) {
+        std::cerr << "Failed to build generated map" << std::endl;
         return;
     }
+    worldMap_ = std::move(*map);
+    layout_ = std::move(layout);
+    occupancy_ = OccupancyMap(worldMap_.width(), worldMap_.height());
+    flowFields_ = FlowFieldManager(worldMap_.width(), worldMap_.height());
 }
 
 }
