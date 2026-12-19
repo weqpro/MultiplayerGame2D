@@ -106,12 +106,19 @@ struct AttackEventMessage {
     static constexpr auto fields(auto& self) { return std::tie(self.attacks); }
 };
 
+struct JoinMessage {
+    static constexpr network::Channel CHANNEL = network::RELIABLE;
+    std::vector<char> name;
+
+    static constexpr auto fields(auto& self) { return std::tie(self.name); }
+};
+
 template <typename V>
 struct ClientMessagesOf;
 
 template <typename... As>
 struct ClientMessagesOf<std::variant<As...>> {
-    using type = MessageList<ControlsMessage, ActionMessage<As>...>;
+    using type = MessageList<ControlsMessage, ActionMessage<As>..., JoinMessage>;
 };
 
 // Wire id = position in the list. Client and server are always built from the same source.

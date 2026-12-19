@@ -17,6 +17,7 @@
 #include "server/controllers/NetworkController.h"
 #include "server/WebServerContext.h"
 #include "server/World.h"
+#include "shared/MainMenu.h"
 
 namespace server {
 
@@ -44,7 +45,7 @@ private:
     void onShutDown();
 
     void handle(ENetPeer* peer, const shared::ControlsMessage& message);
-
+    void handle(ENetPeer* peer, const shared::JoinMessage& message);
     template <typename A>
     void handle(ENetPeer* peer, const shared::ActionMessage<A>& message) {
         enqueueAction(peer, message.action);
@@ -55,7 +56,9 @@ private:
     [[nodiscard]] NetworkController* networkControllerOf(ENetPeer* peer);
 
     uint32_t serviceTimeout() const { return 1; }
-
+    bool startGame(const std::string& hostName);
+    shared::MainMenu menu_;
+    bool inGame_ = false;
     uint16_t port_;
     size_t peerCount_;
     size_t connectedPeers_{0};

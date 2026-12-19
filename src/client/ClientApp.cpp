@@ -1,10 +1,12 @@
 #include "client/ClientApp.h"
 
+#include <charconv>
 #include <cstddef>
 #include <enet/enet.h>
 #include <iostream>
 #include <span>
 #include <string>
+#include <system_error>
 #include <type_traits>
 #include <utility>
 
@@ -20,6 +22,21 @@ constexpr uint32_t SHUTDOWN_DRAIN_MS = 50;
 
 constexpr int SHUTDOWN_DRAIN_STEPS = 20;
 
+std::pair<std::string, uint16_t> parseAddress(const std::string& text, uint16_t defaultPort) {
+    const auto colon = text.rfind(':');
+    if (colon == std::string::npos) {
+        return {text, defaultPort};
+    }
+    int port = 0;
+    const char* first = text.data() + colon + 1;
+    const char* last = text.data() + text.size();
+    const auto [end, ec] = std::from_chars(first, last, port);
+    if (ec != std::errc{} || end != last || port <= 0 || port > 65535) {
+        return {text, defaultPort};
+    }
+    return {text.substr(0, colon), static_cast<uint16_t>(port)};
+}
+
 } // namespace
 
 ClientApp::ClientApp(uint16_t port, size_t peerCount)
@@ -33,18 +50,40 @@ ClientApp::ClientApp(std::string hostName, uint16_t port, size_t peerCount)
 }
 
 bool ClientApp::onStartUp() {
+    renderer_.loadAtlas();
+    renderer_.loadSprites("assets/animations.json");
+
+    menu_.setAddress(hostName_);
+    return true;
+}
+
+void ClientApp::beginConnect() {
+    auto [host, port] = parseAddress(menu_.address(), port_);
+    hostName_ = std::move(host);
+    port_ = port;
+
     std::cout << "Initiating connection to " << hostName_ << ":" << port_ << "...\n";
 
     peer_ = context_.connect(hostName_, port_);
     if (!peer_) {
-        std::cerr << "ClientApp startup failed: Could not initiate connection.\n";
-        return false;
+        menu_.setStatus("Could not start the connection", true);
+        return;
     }
+    menu_.setStatus("Connecting to " + hostName_ + ":" + std::to_string(port_) + "...");
+}
 
-    renderer_.loadAtlas();
-    renderer_.loadSprites("assets/animations.json");
+void ClientApp::drawMenu() {
+    menu_.setBusy(peer_ != nullptr);
 
-    return true;
+    BeginDrawing();
+    const auto action = menu_.frame();
+    EndDrawing();
+
+    if (action == shared::MainMenu::Result::Quit) {
+        stop();
+    } else if (action == shared::MainMenu::Result::Start) {
+        beginConnect();
+    }
 }
 
 void ClientApp::onTick(uint64_t /*tick*/) {
@@ -62,13 +101,13 @@ void ClientApp::onTick(uint64_t /*tick*/) {
             }
         }
     }
-    if (!mapReady_) {
+
+    if (!mapReady_ || world_.pawn() == shared::NULL_ENTITY) {
+        drawMenu();
         return;
     }
+
     auto& [cam, camCtrl] = world_.camera();
-    if (world_.pawn() == shared::NULL_ENTITY) {
-        return;
-    }
     world_.tickVisuals(tickSeconds());
     if (!boundReady_) {
         auto& map = world_.worldMap();
@@ -108,6 +147,8 @@ void ClientApp::onShutDown() {
 
 void ClientApp::onConnect(ENetPeer* /*peer*/) {
     std::cout << "Connected to server.\n";
+    const std::string& n = menu_.username();
+    context_.send(peer_, shared::JoinMessage{.name = std::vector<char>(n.begin(), n.end())});
 }
 
 void ClientApp::onReceive(ENetPeer* /*peer*/, ENetPacket* packet, uint8_t /*channelID*/) {
@@ -125,8 +166,15 @@ void ClientApp::onReceive(ENetPeer* /*peer*/, ENetPacket* packet, uint8_t /*chan
 }
 
 void ClientApp::onDisconnect(ENetPeer* /*peer*/) {
-    std::cout << "Server disconnected. Terminating game loop.\n";
     peer_ = nullptr;
+
+    if (!mapReady_) {
+        std::cout << "Connection to " << hostName_ << ":" << port_ << " failed.\n";
+        menu_.setStatus("Could not connect to " + hostName_ + ":" + std::to_string(port_), true);
+        return;
+    }
+
+    std::cout << "Server disconnected. Terminating game loop.\n";
     stop();
 }
 
