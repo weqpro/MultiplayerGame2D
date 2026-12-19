@@ -13,7 +13,7 @@ namespace shared::bsp {
 
 namespace {
 
-constexpr float WIGGLE_PROBABILITY = 0.20;
+constexpr float WIGGLE_PROBABILITY = 0.30;
 constexpr float BORDER_EPS = 1e-3f;
 
 float distSq(Vector2 a, Vector2 b) {
@@ -22,7 +22,6 @@ float distSq(Vector2 a, Vector2 b) {
     return dx * dx + dy * dy;
 }
 
-// Shared by the corridor carver and the layout, so Leaf::centerTile is always a carved tile.
 std::pair<int, int> centerTile(Vector2 c, int width, int height) {
     return {
         std::clamp(static_cast<int>(c.x), 1, width - 2),
@@ -120,7 +119,7 @@ private:
     void smoothCaves(int steps);
     void repairConnectivity(int minPocketSize);
     Layout buildLayout() const;
-
+    void carveDisk(int cx, int cy, int r);
     int width_;
     int height_;
     BstConfig conf_;
@@ -131,13 +130,25 @@ private:
     std::uniform_real_distribution<float> lobeOffsetDist_{0.4, 0.7};
     std::discrete_distribution<int> lobeDist_{0.3, 0.45, 0.25}; //TODO: remove magic numbers
     std::uniform_int_distribution<int> directionDist_{0, 3};
-    std::array<int, 3> numEllipses_{0, 1, 2};
+    std::array<int, 3> numEllipses_{ 1, 2, 3};
 
     Node root_;
     std::vector<Node*> leaves_;
     std::vector<Vector2> centers_;
     std::vector<uint16_t> grid_;
 };
+
+void Generator::carveDisk(int cx, int cy, int r) {
+    for (int dy = -r; dy <= r; ++dy) {
+        for (int dx = -r; dx <= r; ++dx) {
+            if (dx * dx + dy * dy <= r * r + 1) { // +1 makes r=1 a 3x3 with rounded corners
+                const int nx = std::clamp(cx + dx, 1, width_ - 2);
+                const int ny = std::clamp(cy + dy, 1, height_ - 2);
+                grid_[ny * width_ + nx] = FLOOR;
+            }
+        }
+    }
+}
 
 void Generator::smoothCaves(int steps) {
     if (width_ < 3 || height_ < 3 || steps <= 0) {
@@ -285,11 +296,12 @@ void Generator::repairConnectivity(int minPocketSize) {
 
         int cur = parent[targetIdx];
         while (cur != -1 && regionId[cur] != mainRegion) {
-            grid_[cur] = 1;
+            carveDisk(cur % width_, cur / width_, 1);
             cur = parent[cur];
         }
     }
 }
+
 void Generator::split(Node& node, int depth) {
     if (depth >= conf_.maxDepth) {
         return;
@@ -353,6 +365,8 @@ void Generator::carveCaves() {
         if (ellipses.empty()) {
             continue;
         }
+        leaf->hasCave = true;
+        centers_.push_back(ellipses[0].center);
 
         const int leafXStart = std::max(0, static_cast<int>(std::ceil(leaf->x + conf_.margin)));
         const int leafXEnd   = std::min(width_, static_cast<int>(std::floor(leaf->x + leaf->w - conf_.margin)));
@@ -391,11 +405,21 @@ std::vector<Ellipse> Generator::buildCave(const Node& leaf) {
     const float innerHeight = leaf.h - conf_.margin * 2;
 
     if (innerWidth < 3 && innerHeight < 3) {
-        //TODO: check if possible and handle
         return {};
     }
 
+    const float rx = innerWidth * radiusDist_(gen_);
+    const float ry = innerHeight * radiusDist_(gen_);
+
+    const float maxShiftX = std::max(0.0f, innerWidth * 0.5f - rx);
+    const float maxShiftY = std::max(0.0f, innerHeight * 0.5f - ry);
+    std::uniform_real_distribution<float> shiftX(-maxShiftX, maxShiftX);
+    std::uniform_real_distribution<float> shiftY(-maxShiftY, maxShiftY);
+
+    const Vector2 mainCenter{leaf.center().x + shiftX(gen_), leaf.center().y + shiftY(gen_)};
+
     std::vector<Ellipse> ellipses;
+    ellipses.push_back({mainCenter, {rx, ry}});
     ellipses.push_back({leaf.center(), {innerWidth * radiusDist_(gen_), innerHeight * radiusDist_(gen_)}});
 
     const int lobes = numEllipses_[lobeDist_(gen_)];
@@ -420,11 +444,44 @@ void Generator::connectCaves() {
         return;
     }
 
-    for (const auto& [from, to] : buildMst(centers_)) {
+    auto edges = buildMst(centers_);
+
+    auto hasEdge = [&](int a, int b) {
+        for (const auto& [u, v] : edges) {
+            if ((u == a && v == b) || (u == b && v == a)) return true;
+        }
+        return false;
+    };
+
+    struct Candidate { int a; int b; float dSq; };
+    std::vector<Candidate> candidates;
+
+    for (int i = 0; i < static_cast<int>(centers_.size()); ++i) {
+        for (int j = i + 1; j < static_cast<int>(centers_.size()); ++j) {
+            if (!hasEdge(i, j)) {
+                candidates.push_back({i, j, distSq(centers_[i], centers_[j])});
+            }
+        }
+    }
+
+    std::sort(candidates.begin(), candidates.end(),
+              [](const Candidate& x, const Candidate& y) { return x.dSq < y.dSq; });
+
+    const int targetLoops = std::max(2, static_cast<int>(centers_.size()) / 2);
+    int added = 0;
+    for (const auto& c : candidates) {
+        if (added >= targetLoops) break;
+        if (realDist_(gen_) < 0.65f) {
+            edges.emplace_back(c.a, c.b);
+            ++added;
+        }
+    }
+
+    for (const auto& [from, to] : edges) {
         auto pos = centerTile(centers_[from], width_, height_);
         const auto target = centerTile(centers_[to], width_, height_);
 
-        grid_[pos.second * width_ + pos.first] = FLOOR;
+        carveDisk(pos.first, pos.second, 1);
 
         int maxSteps = (width_ + height_) * 4;
         while (pos != target && maxSteps-- > 0) {
@@ -446,7 +503,7 @@ void Generator::connectCaves() {
 
             pos.first  = std::clamp(pos.first, 1, width_ - 2);
             pos.second = std::clamp(pos.second, 1, height_ - 2);
-            grid_[pos.second * width_ + pos.first] = FLOOR;
+            carveDisk(pos.first, pos.second, 1);
         }
     }
 }
