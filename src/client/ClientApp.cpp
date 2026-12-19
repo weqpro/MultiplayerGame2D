@@ -121,15 +121,38 @@ void ClientApp::onTick(uint64_t /*tick*/) {
     BeginDrawing();
     ClearBackground(RAYWHITE);
     if (!me) {
-        renderer_.render(world_.entities(), world_.worldMap(), cam, world_.pawn(), world_.activeAttacks(), pingMs);
+        const bool leave = renderer_.render(world_.entities(), world_.worldMap(), cam, world_.pawn(), world_.activeAttacks(), pingMs);
         EndDrawing();
+        if (leave) leaveToMenu();
         return;
     }
     camCtrl.update(cam, tickSeconds(), me->body().pos, me->body().pos - me->prevPos());
-    renderer_.render(world_.entities(), world_.worldMap(), cam, world_.pawn(), world_.activeAttacks(), pingMs);
+    const bool leave = renderer_.render(world_.entities(), world_.worldMap(), cam, world_.pawn(), world_.activeAttacks(), pingMs);
+    if (leave) leaveToMenu();
     EndDrawing();
 }
 
+void ClientApp::leaveToMenu() {
+    leaving_ = true;
+
+    if (peer_ && peer_->state == ENET_PEER_STATE_CONNECTED) {
+        enet_peer_disconnect(peer_, 0);
+        for (int i = 0; i < SHUTDOWN_DRAIN_STEPS && peer_; ++i) {
+            service(SHUTDOWN_DRAIN_MS);
+        }
+    }
+    if (peer_) {
+        enet_peer_reset(peer_);
+        peer_ = nullptr;
+    }
+    leaving_ = false;
+
+    world_.reset();
+    mapReady_ = false;
+    boundReady_ = false;
+    while (GetCharPressed() > 0) {}
+    menu_.setStatus("You left the game.");
+}
 void ClientApp::onShutDown() {
     if (peer_ && peer_->state == ENET_PEER_STATE_CONNECTED) {
         enet_peer_disconnect(peer_, 0);
@@ -167,6 +190,7 @@ void ClientApp::onReceive(ENetPeer* /*peer*/, ENetPacket* packet, uint8_t /*chan
 
 void ClientApp::onDisconnect(ENetPeer* /*peer*/) {
     peer_ = nullptr;
+    if (leaving_) return;
 
     if (!mapReady_) {
         std::cout << "Connection to " << hostName_ << ":" << port_ << " failed.\n";

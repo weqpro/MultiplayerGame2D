@@ -15,7 +15,7 @@ namespace shared {
 class Renderer {
 public:
     static constexpr size_t TILE = 16;
-    void render(const EntityRegistry& entities, const WorldMap& map, Camera2D camera,
+    bool render(const EntityRegistry& entities, const WorldMap& map, Camera2D camera,
                 EntityId localPawn = NULL_ENTITY,
                 std::span<const ActiveAttack> attacks = {},
                 int pingMs = -1) const;

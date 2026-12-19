@@ -263,12 +263,13 @@ void ServerApp::onTick(uint64_t tick) {
     BeginDrawing();
     ClearBackground(RAYWHITE);
     if (!me) {
-        renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
+        const bool leave = renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
         EndDrawing();
+        if (leave) leaveToMenu();
         return;
     }
     camCtrl.update(cam, tickSeconds(), me->body().pos, me->body().pos - me->prevPos());
-    renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
+    const bool leave = renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
 #ifdef ENABLE_DEBUG_DRAW
     if (IsKeyPressed(KEY_Y)) showFlowField_ = !showFlowField_;
     if (showFlowField_) {
@@ -374,6 +375,17 @@ void ServerApp::onTick(uint64_t tick) {
     }
 #endif
     EndDrawing();
+    if (leave) leaveToMenu();
+
 }
 
+void ServerApp::leaveToMenu() {
+    if (world_.entities().find(hostPawn_)) {
+        world_.despawn(hostPawn_);
+    }
+    hostPawn_ = shared::NULL_ENTITY;
+    inGame_ = false;
+    while (GetCharPressed() > 0) {}
+    menu_.setStatus("You left the game. The server is still running.");
+}
 } // namespace server

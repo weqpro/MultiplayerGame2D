@@ -37,6 +37,7 @@ private:
     void onTick(uint64_t tick);
 
     void onShutDown();
+    void leaveToMenu();
 
     void beginConnect();
     void drawMenu();
@@ -49,6 +50,7 @@ private:
     shared::Renderer renderer_;
     bool mapReady_ = false;
     bool boundReady_ = false;
+    bool leaving_;
 };
 
 } // namespace client

@@ -55,6 +55,7 @@ private:
 
     [[nodiscard]] NetworkController* networkControllerOf(ENetPeer* peer);
 
+    void leaveToMenu();
     uint32_t serviceTimeout() const { return 1; }
     bool startGame(const std::string& hostName);
     shared::MainMenu menu_;

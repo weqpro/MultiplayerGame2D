@@ -37,7 +37,7 @@ public:
     [[nodiscard]] CameraWrapper& camera() noexcept { return cam_; }
     [[nodiscard]] const CameraWrapper& camera() const noexcept { return cam_; }
     [[nodiscard]] const std::vector<shared::ActiveAttack>& activeAttacks() const noexcept { return activeAttacks_; }
-
+    void reset();
 private:
     shared::EntityRegistry registry_;
     shared::EntityId pawn_{shared::NULL_ENTITY};
