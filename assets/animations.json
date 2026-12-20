@@ -13,12 +13,12 @@
         "frameDuration": 0.20
       },
       "walkLeft": {
-        "row": 0,
+        "row": 1,
         "frameCount": 4,
         "frameDuration": 0.12
       },
       "walkRight": {
-        "row": 1,
+        "row": 0,
         "frameCount": 4,
         "frameDuration": 0.12
       }

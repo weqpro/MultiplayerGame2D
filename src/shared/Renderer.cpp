@@ -13,6 +13,14 @@
 namespace shared {
 namespace {
 
+
+static uint32_t tileHash(size_t c, size_t r) {
+    uint32_t h = static_cast<uint32_t>(c) * 374761393u
+               + static_cast<uint32_t>(r) * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+
 constexpr int LABEL_FONT_SIZE = 10;
 
 constexpr float LABEL_GAP = 2.0f;
@@ -194,10 +202,14 @@ void Renderer::renderMap(const WorldMap& map, const Rectangle& view) const {
             uint16_t id = map.tile(c, r);
             int atlasIdx;
             switch (id) {
-                case 1: atlasIdx = GRASS_TILES[(c * 7 + r * 13) % 3]; break;
-                // case 1: atlasIdx = 441; break;
+                case 1: {
+                    uint32_t roll = tileHash(c, r) % 100;
+                    if (roll < 75)      atlasIdx = GRASS_TILES[0];
+                    else if (roll < 92) atlasIdx = GRASS_TILES[1];
+                    else                atlasIdx = GRASS_TILES[2];
+                    break;
+                }
                 case 0: atlasIdx = 87;  break;
-                // case 3: atlasIdx = 87;  break;
                 default: continue;
             }
             DrawTextureRec(atlas_, source(atlasIdx),

@@ -76,26 +76,6 @@ bool ServerApp::onStartUp() {
     if (!match_.start(world_)) {
         return false;
     }
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<int> dist(0, 1);
-    for (int i = 0; i < NPC_COUNT; ++i) {
-        const auto spot = randomFloorPoint(map);
-        if (!spot) {
-            continue;
-        }
-        const Vector2 home = *spot;
-        int bit = dist(gen);
-        std::optional<shared::SpriteKind> sprite;
-        if (bit == 0) {
-            sprite = shared::parseSpriteKind("zombieMichael");
-        } else {
-            sprite = shared::parseSpriteKind("walkyZombie");
-        }
-        auto& npc = world_.spawn<shared::NPC>(shared::Body{.pos = home},
-                                              shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}, .sprite = sprite.has_value() ? sprite.value() : shared::SpriteKind::NONE});
-        world_.possess<ZombieController>(npc, home, NPC_LEASH, 120.0f);
-    }
     return true;
 }
 
@@ -117,6 +97,26 @@ bool ServerApp::startGame(const std::string& hostName) {
 
     world_.possess<shared::KeyboardController>(host);
     hostPawn_ = host.id();
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<int> dist(0, 1);
+    for (int i = 0; i < NPC_COUNT; ++i) {
+        const auto spot = randomFloorPoint(map);
+        if (!spot) {
+            continue;
+        }
+        const Vector2 home = *spot;
+        int bit = dist(gen);
+        std::optional<shared::SpriteKind> sprite;
+        if (bit == 0) {
+            sprite = shared::parseSpriteKind("zombieMichael");
+        } else {
+            sprite = shared::parseSpriteKind("walkyZombie");
+        }
+        auto& npc = world_.spawn<shared::NPC>(shared::Body{.pos = home},
+                                              shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}, .sprite = sprite.has_value() ? sprite.value() : shared::SpriteKind::NONE});
+        world_.possess<ZombieController>(npc, home, NPC_LEASH, 120.0f);
+    }
     inGame_ = true;
     return true;
 }
