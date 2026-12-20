@@ -41,12 +41,13 @@ void Agent::doAct(const Controls& controls, const server::CollisionQuery& colQue
     server::MoveResult res = colQuery.move(body().pos, aabb, delta, ctx);
     next.pos = res.lastValidPos;
     if (next.pos != body().pos && next.pos.x > body().pos.x) {
-        setAnimationState(AnimationState::MOVING_RIGHT);
+        next.animationState = AnimationState::MOVING_RIGHT;
     } else if (next.pos != body().pos) {
-        setAnimationState(AnimationState::MOVING_LEFT);
+        next.animationState = AnimationState::MOVING_LEFT;
     } else {
-        setAnimationState(AnimationState::IDLE);
+        next.animationState = AnimationState::IDLE;
     }
+    if (next.animationState != body().animationState) next.animationTime_  = 0.0f;
     setBody(next);
 }
 
