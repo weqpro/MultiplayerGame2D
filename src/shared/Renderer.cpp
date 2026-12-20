@@ -37,13 +37,11 @@ constexpr float ATTACK_ARC_DURATION = 0.15f;
 
 constexpr size_t LOAD_TEXTURE_RETRY_COUNT = 10;
 
-constexpr int ATLAS_OFFSET_X = 17;
-constexpr int ATLAS_OFFSET_Y = 19;
-constexpr int ATLAS_STRIDE_X = 17;
-constexpr int ATLAS_STRIDE_Y = 19;
+constexpr int ATLAS_STRIDE_X = 16;
+constexpr int ATLAS_STRIDE_Y = 16;
 constexpr int ATLAS_COLS = 43;
 
-constexpr int GRASS_TILES[] = {441, 484, 394};
+constexpr int GRASS_TILES[] = {1, 2, 3};
 
 size_t clampIdx(float v) {
     return v < 0.0f ? 0 : static_cast<size_t>(v);
@@ -209,7 +207,7 @@ void Renderer::renderMap(const WorldMap& map, const Rectangle& view) const {
                     else                atlasIdx = GRASS_TILES[2];
                     break;
                 }
-                case 0: atlasIdx = 87;  break;
+                case 0: atlasIdx = 0;  break;
                 default: continue;
             }
             DrawTextureRec(atlas_, source(atlasIdx),
@@ -219,8 +217,8 @@ void Renderer::renderMap(const WorldMap& map, const Rectangle& view) const {
 }
 
 Rectangle Renderer::source(int index) const {
-    return { static_cast<float>(ATLAS_OFFSET_X + (index % ATLAS_COLS) * ATLAS_STRIDE_X),
-             static_cast<float>(ATLAS_OFFSET_Y + (index / ATLAS_COLS) * ATLAS_STRIDE_Y),
+    return { static_cast<float>((index % ATLAS_COLS) * ATLAS_STRIDE_X),
+             static_cast<float>((index / ATLAS_COLS) * ATLAS_STRIDE_Y),
              static_cast<float>(TILE), static_cast<float>(TILE) };
 }
 
