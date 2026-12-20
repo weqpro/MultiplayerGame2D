@@ -129,9 +129,7 @@ bool ServerApp::startGame(const std::string& hostName) {
         return false;
     }
 
-    auto& host = world_.spawn<shared::Player>(shared::Body{.pos = *hostPos},
-                                              shared::Appearance{.sprite = randomPlayerSprite()},
-                                              hostName);
+    auto& host = match_.spawnPlayer(world_, hostName, randomPlayerSprite());
 
     auto& [cam, camCtrl] = world_.camera();
     camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE, static_cast<float>(map.height()) * TILE};
@@ -229,9 +227,8 @@ void ServerApp::spawnClient(ENetPeer* peer, std::string name) {
         return;
     }
 
-    auto& pawn = world_.spawn<shared::Player>(shared::Body{.pos = pos.value()},
-                                              shared::Appearance{.sprite = randomPlayerSprite()},
-                                              std::move(name));
+    auto& pawn = match_.spawnPlayer(world_, name, randomPlayerSprite());
+
     world_.possess<NetworkController>(pawn);
     sessions_[peer] = Session{pawn.id(), std::move(name)};
     replicator_.join(peer, pawn.id());

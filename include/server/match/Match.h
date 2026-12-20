@@ -12,6 +12,7 @@
 #include "server/match/SpawnZone.h"
 #include "server/match/WaveManager.h"
 #include "shared/Protocol.h"
+#include "shared/SpriteLibrary.h"
 #include "shared/entities/Player.h"
 #include "shared/types/Ids.h"
 
@@ -27,7 +28,7 @@ public:
 
     [[nodiscard]] bool start(World& world, std::optional<uint32_t> seed = std::nullopt);
 
-    shared::Player& spawnPlayer(World& world, std::string name, Color color);
+    shared::Player& spawnPlayer(World& world, std::string name, shared::SpriteKind sprite);
 
     MatchState update(World& world, float dt);
 
