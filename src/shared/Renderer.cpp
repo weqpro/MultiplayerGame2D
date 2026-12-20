@@ -18,6 +18,7 @@ constexpr int LABEL_FONT_SIZE = 10;
 constexpr float LABEL_GAP = 2.0f;
 
 constexpr float LOCAL_RING_GAP = 3.0f;
+constexpr float MAX_HEALTH = 100.0f;
 
 constexpr float HP_BAR_WIDTH  = 24.0f;
 constexpr float HP_BAR_HEIGHT = 3.0f;
@@ -70,7 +71,7 @@ bool Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camer
     if (pingMs >= 0) {
         DrawText(TextFormat("Ping: %d ms", pingMs), 10, 34, 20, DARKGRAY);
     }
-    return hud::draw(entities, localPawn, MAX_HEALTH);
+    return draw(entities, localPawn, MAX_HEALTH);
 }
 
 void Renderer::drawEntity(const Entity& entity, bool local) const {

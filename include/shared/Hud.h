@@ -5,28 +5,25 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <string>
 
-#include "shared/Renderer.h"   // brings in Entity, EntityRegistry, EntityId, EntityKind
+#include "shared/entities/Entity.h"
+#include "shared/entities/EntityRegistry.h"
 
-namespace shared::hud {
+namespace shared {
 namespace detail {
 
 constexpr int MARGIN = 10;
 
-// Local player's bar (top middle)
 constexpr float SELF_BAR_W = 320.0f;
 constexpr float SELF_BAR_H = 22.0f;
 constexpr int SELF_FONT = 16;
 
-// Other players (top right, below the Leave button)
 constexpr float LIST_BAR_W = 120.0f;
 constexpr float LIST_BAR_H = 10.0f;
 constexpr float LIST_ROW_H = 22.0f;
 constexpr int LIST_FONT = 14;
 constexpr std::size_t LIST_MAX_ROWS = 12;
 
-// Leave button (top right corner)
 constexpr float LEAVE_W = 110.0f;
 constexpr float LEAVE_H = 30.0f;
 constexpr int LEAVE_FONT = 18;
@@ -37,7 +34,6 @@ inline Color healthColor(float ratio) {
     return Color{230, 41, 55, 255};
 }
 
-// Text with a 1px drop shadow so it stays readable on top of the map.
 inline void shadowText(const char* text, int x, int y, int size, Color color) {
     DrawText(text, x + 1, y + 1, size, Color{0, 0, 0, 200});
     DrawText(text, x, y, size, color);
@@ -50,7 +46,6 @@ inline void bar(Rectangle r, float health, float maxHealth) {
     DrawRectangleLinesEx(r, 1.0f, Color{0, 0, 0, 150});
 }
 
-// Draws the button; returns true on the frame it is clicked.
 inline bool leaveButton(float screenW) {
     const Rectangle r = {screenW - static_cast<float>(MARGIN) - LEAVE_W,
                          static_cast<float>(MARGIN), LEAVE_W, LEAVE_H};
@@ -76,13 +71,10 @@ inline bool leaveButton(float screenW) {
 
 } // namespace detail
 
-// Draws the HUD in screen space (call after EndMode2D()).
-// Returns true if the Leave button was clicked this frame.
 inline bool draw(const EntityRegistry& entities, EntityId localPawn, float maxHealth) {
     using namespace detail;
     const float w = static_cast<float>(GetScreenWidth());
 
-    // --- Local player's health bar, top middle -------------------------------
     if (const Entity* local = entities.find(localPawn)) {
         const Rectangle r = {(w - SELF_BAR_W) / 2.0f, static_cast<float>(MARGIN), SELF_BAR_W, SELF_BAR_H};
         const float hp = std::max(0.0f, local->body().health);
@@ -95,7 +87,6 @@ inline bool draw(const EntityRegistry& entities, EntityId localPawn, float maxHe
                    SELF_FONT, RAYWHITE);
     }
 
-    // --- Other players' health bars, top right (below the Leave button) ------
     float y = static_cast<float>(MARGIN) + LEAVE_H + 10.0f;
     const float barX = w - static_cast<float>(MARGIN) - LIST_BAR_W;
     std::size_t shown = 0;
@@ -123,7 +114,6 @@ inline bool draw(const EntityRegistry& entities, EntityId localPawn, float maxHe
                    static_cast<int>(y), LIST_FONT, LIGHTGRAY);
     }
 
-    // --- Leave button (drawn last so it sits on top) -------------------------
     return leaveButton(w);
 }
 

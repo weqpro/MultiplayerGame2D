@@ -12,8 +12,10 @@
 #include "shared/Protocol.h"
 #include "shared/Renderer.h"
 #include "shared/controllers/KeyboardController.h"
+#include "shared/entities/NPC.h"
 #include "shared/entities/Player.h"
 #include "shared/types/Appearance.h"
+#include "server/controllers/ZombieController.h"
 
 namespace server {
 namespace {
@@ -21,6 +23,9 @@ namespace {
 constexpr uint32_t SHUTDOWN_DRAN_STEPS_MS = 50;
 
 constexpr int SHUTDOWN_DRAIN_STEPS = 20;
+
+constexpr std::size_t NPC_COUNT = 5;
+constexpr std::size_t NPC_LEASH = 120.0f;
 
 constexpr Color PLAYER_COLORS[] = {
     DARKGRAY, MAROON, ORANGE, DARKGREEN, DARKBLUE, DARKPURPLE, DARKBROWN
@@ -31,6 +36,9 @@ Color randomPlayerColor() {
     return PLAYER_COLORS[GetRandomValue(0, last)];
 }
 
+Vector2 randomPoint(int minX, int maxX, int minY, int maxY) {
+    return {static_cast<float>(GetRandomValue(minX, maxX)), static_cast<float>(GetRandomValue(minY, maxY))};
+}
 constexpr float TILE = static_cast<float>(shared::Renderer::TILE);
 
 constexpr int SPAWN_ATTEMPTS = 100;
@@ -62,12 +70,6 @@ bool ServerApp::onStartUp() {
     
     const auto& map = world_.worldMap();
 
-    const auto hostPos = randomFloorPoint(map);
-    if (!hostPos) {
-        std::cerr << "No floor tile found for the host" << std::endl;
-        return false;
-    }
-
     try {
         renderer_.loadSprites("assets/animations.json");
     } catch (...) {
@@ -77,16 +79,6 @@ bool ServerApp::onStartUp() {
     if (!match_.start(world_)) {
         return false;
     }
-    std::cout << "Map generated" << std::endl;
-
-    auto& host = match_.spawnPlayer(world_, "host", randomPlayerColor());
-    const auto& map = world_.worldMap();
-    auto& [cam, camCtrl] = world_.camera();
-    camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE, static_cast<float>(map.height()) * TILE};
-    camCtrl.snapTo(cam, host.body().pos);
-
-    world_.possess<shared::KeyboardController>(host);
-    hostPawn_ = host.id();
     std::random_device rd;
     std::mt19937 gen(rd());
     std::uniform_int_distribution<int> dist(0, 1);
@@ -269,7 +261,7 @@ void ServerApp::onTick(uint64_t tick) {
     ClearBackground(RAYWHITE);
     const auto status = match_.status();
     if (!me) {
-        renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
+        const auto leave = renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
         renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
         EndDrawing();
         if (leave) leaveToMenu();
