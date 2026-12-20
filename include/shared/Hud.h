@@ -46,27 +46,31 @@ inline void bar(Rectangle r, float health, float maxHealth) {
     DrawRectangleLinesEx(r, 1.0f, Color{0, 0, 0, 150});
 }
 
-inline bool leaveButton(float screenW) {
-    const Rectangle r = {screenW - static_cast<float>(MARGIN) - LEAVE_W,
-                         static_cast<float>(MARGIN), LEAVE_W, LEAVE_H};
-    const bool hover = CheckCollisionPointRec(GetMousePosition(), r);
-    const bool down = hover && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+inline bool button(Rectangle r, const char* label, int font, Color base, Color hover, Color down) {
+    const bool isHover = CheckCollisionPointRec(GetMousePosition(), r);
+    const bool isDown = isHover && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
 
-    Color bg = Color{150, 40, 40, 230};
-    if (down) bg = Color{120, 30, 30, 255};
-    else if (hover) bg = Color{200, 50, 50, 255};
+    Color bg = base;
+    if (isDown) bg = down;
+    else if (isHover) bg = hover;
 
     DrawRectangleRec(r, bg);
     DrawRectangleLinesEx(r, 1.5f, RAYWHITE);
-
-    const char* label = "Leave";
     DrawText(label,
-             static_cast<int>(r.x + (r.width - static_cast<float>(MeasureText(label, LEAVE_FONT))) / 2.0f),
-             static_cast<int>(r.y + (r.height - LEAVE_FONT) / 2.0f),
-             LEAVE_FONT, RAYWHITE);
+             static_cast<int>(r.x + (r.width - static_cast<float>(MeasureText(label, font))) / 2.0f),
+             static_cast<int>(r.y + (r.height - static_cast<float>(font)) / 2.0f),
+             font, RAYWHITE);
 
-    SetMouseCursor(hover ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
-    return hover && IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
+    if (isHover) SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
+    return isHover && IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
+}
+
+inline bool leaveButton(float screenW) {
+    const Rectangle r = {screenW - static_cast<float>(MARGIN) - LEAVE_W,
+                         static_cast<float>(MARGIN), LEAVE_W, LEAVE_H};
+    SetMouseCursor(MOUSE_CURSOR_DEFAULT);
+    return button(r, "Leave", LEAVE_FONT,
+                  Color{150, 40, 40, 230}, Color{200, 50, 50, 255}, Color{120, 30, 30, 255});
 }
 
 } // namespace detail

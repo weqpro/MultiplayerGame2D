@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 
 #include <enet/enet.h>
@@ -56,6 +57,10 @@ private:
 
     [[nodiscard]] NetworkController* networkControllerOf(ENetPeer* peer);
 
+    void spawnClient(ENetPeer* peer, std::string name);
+    void spawnAmbientZombies();
+    bool restartMatch();
+
     void leaveToMenu();
     uint32_t serviceTimeout() const { return 1; }
     bool startGame(const std::string& hostName);
@@ -71,7 +76,12 @@ private:
     Replicator replicator_{context_};
     shared::Renderer renderer_;
 
-    std::unordered_map<ENetPeer*, shared::EntityId> sessions_;
+    struct Session {
+        shared::EntityId pawn;
+        std::string name;
+    };
+
+    std::unordered_map<ENetPeer*, Session> sessions_;
     shared::EntityId hostPawn_{shared::NULL_ENTITY};
     std::vector<shared::ActiveAttack> activeAttacks_;
 #ifdef ENABLE_DEBUG_DRAW

@@ -79,6 +79,8 @@ public:
     void loadMapFile(const std::filesystem::path& mapPath = "assets/test_map.json");
     void setMap(shared::WorldMap map, shared::bsp::Layout layout = {});
     void addFixedGoal(shared::EntityId owner, int tileX, int tileY);
+    // Keeps nextId_ growing so stale packets from the old world never match new entities.
+    void reset();
 
 private:
     // Despawns every agent at 0 health. Runs after all actions, so same-tick hits all land.
