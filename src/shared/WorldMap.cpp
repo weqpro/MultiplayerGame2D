@@ -173,7 +173,13 @@ WorldMap& WorldMap::operator=(WorldMap&& o) noexcept {
 }
 
 std::expected<WorldMap, WorldMap::MapError>  WorldMap::fromNetwork(shared::MapMessage mapMsg) {
-    WorldMap map {mapMsg.map.height, mapMsg.map.width, std::move(mapMsg.map.layer), {}};
+    auto& info = mapMsg.map;
+    if (info.solid.size() != BitGrid::wordCount(info.width, info.height)) {
+        std::cerr << "Map collision grid doesn't match its size" << std::endl;
+        return std::unexpected(MapError::Network);
+    }
+    BitGrid collisions{info.width, info.height, std::move(info.solid)};
+    WorldMap map {info.width, info.height, std::move(info.layer), std::move(collisions)};
     if (map.height() == 0) {
         std::cerr << "Map has 0 height" << std::endl;
         return std::unexpected(MapError::Network);

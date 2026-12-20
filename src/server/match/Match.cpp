@@ -8,6 +8,7 @@
 #include "server/World.h"
 #include "server/match/MatchLayout.h"
 #include "shared/Bst.h"
+#include "shared/Tiles.h"
 #include "shared/WorldMap.h"
 #include "shared/entities/PlayerBase.h"
 #include "shared/entities/ZombieSpawner.h"
@@ -31,10 +32,10 @@ bool Match::start(World& world, std::optional<uint32_t> seed) {
     const int w = settings_.mapWidth;
     const int h = settings_.mapHeight;
     auto [grid, bspLayout] = shared::bsp::generate(w, h, {}, mapSeed);
-    const MatchLayout layout = planMatchLayout(grid, w, h, bspLayout, settings_);
+    const MatchLayout layout = planMatchLayout(grid, w, h, bspLayout, settings_, rng_);
 
-    constexpr std::array SOLID{shared::bsp::WALL};
-    constexpr std::array NON_SOLID{shared::bsp::FLOOR};
+    constexpr std::array SOLID{shared::tiles::WALL};
+    constexpr std::array NON_SOLID{shared::tiles::FLOOR, shared::tiles::TORCH};
     auto map = shared::WorldMap::fromGrid(w, h, std::move(grid), SOLID, NON_SOLID);
     if (!map) {
         std::cerr << "Failed to build the generated map" << std::endl;

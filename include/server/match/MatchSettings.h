@@ -39,6 +39,9 @@ struct MatchSettings {
     int baseClearingRadius = 3;
     int spawnerClearingRadius = 2;
 
+    float torchSpacing = 9.8f;                // tiles
+    float torchDistanceFromSpawner = 8.0f;    // tiles, so spawners glow in the dark
+
     shared::HealthPoint baseHealth = 1000.0f;
     Vector2 baseSize{24.0f, 24.0f};
 
