@@ -62,6 +62,7 @@ private:
     void spawnHost();
     void respawnDeadPlayers();
     [[nodiscard]] bool everyoneDead() const;
+    void beginMatch();
     void spawnAmbientZombies();
     bool restartMatch();
 
@@ -86,6 +87,7 @@ private:
         std::string name;
         shared::SpriteKind sprite;
     };
+    [[nodiscard]] shared::EntityId spawnPawn(const Session& session);
 
     std::unordered_map<ENetPeer*, Session> sessions_;
     shared::EntityId hostPawn_{shared::NULL_ENTITY};

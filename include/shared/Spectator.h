@@ -11,13 +11,10 @@
 
 namespace shared {
 
-// Picks which living player a dead player's camera follows.
 class Spectator {
 public:
-    // Keeps the target a living player other than `self`. When it is gone, switches to the
-    // player nearest to `near`. Returns nullptr when nobody else is alive.
+    // When the target dies, switches to the living player nearest to `near`.
     const Player* follow(const EntityRegistry& entities, EntityId self, Vector2 near);
-    // Moves to the next (+1) or previous (-1) living player, wrapping around.
     void step(const EntityRegistry& entities, EntityId self, int direction);
     void reset() noexcept { target_ = NULL_ENTITY; }
 

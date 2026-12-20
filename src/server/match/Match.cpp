@@ -59,7 +59,7 @@ bool Match::start(World& world, std::optional<uint32_t> seed) {
 
     playerZone_.emplace(world.worldMap(), layout.base, settings_.playerSpawnRadius, rng_);
     waves_.emplace(settings_, std::move(spawnerZones), base_, static_cast<uint32_t>(rng_()));
-    state_ = MatchState::Running;
+    phase_ = shared::MatchPhase::WAITING;
     gameOver_ = shared::GameOver::NONE;
     statusChanged_ = true;
     return true;
@@ -85,9 +85,15 @@ shared::Player& Match::spawnPlayer(World& world, std::string name, shared::Sprit
                                        shared::Appearance{.sprite = sprite}, std::move(name));
 }
 
-MatchState Match::update(World& world, float dt) {
-    if (state_ == MatchState::Lost) {
-        return state_;
+void Match::begin() {
+    if (phase_ != shared::MatchPhase::WAITING) return;
+    phase_ = shared::MatchPhase::RUNNING;
+    statusChanged_ = true;
+}
+
+void Match::update(World& world, float dt) {
+    if (phase_ != shared::MatchPhase::RUNNING) {
+        return;
     }
     if (waves_) {
         waves_->update(world, dt);
@@ -102,12 +108,11 @@ MatchState Match::update(World& world, float dt) {
     if (world.entities().find(base_) == nullptr) {
         lose(shared::GameOver::BASE_DESTROYED);
     }
-    return state_;
 }
 
 void Match::lose(shared::GameOver reason) {
-    if (state_ == MatchState::Lost) return;
-    state_ = MatchState::Lost;
+    if (phase_ != shared::MatchPhase::RUNNING) return;
+    phase_ = shared::MatchPhase::OVER;
     gameOver_ = reason;
     statusChanged_ = true;
     const char* why = reason == shared::GameOver::BASE_DESTROYED ? "The base was destroyed" : "Every player died";
@@ -116,6 +121,7 @@ void Match::lose(shared::GameOver reason) {
 
 shared::MatchStatusMessage Match::status() const {
     return {
+        .phase = phase_,
         .wave = static_cast<std::uint16_t>(waves_ ? waves_->wave() : 0),
         .gameOver = gameOver_,
         .nextWaveIn = waves_ ? waves_->nextWaveIn() : 0.0f,

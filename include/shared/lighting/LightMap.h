@@ -10,15 +10,13 @@
 
 namespace shared {
 
-// One RGB light value per tile, spread Terraria-style: separable sweeps along rows and columns,
-// where each tile keeps a share of the light passing through it. Sources combine by max, not sum.
+// Sources combine by max, not sum, as in Terraria.
 class LightMap {
 public:
     static constexpr float AIR_DECAY = 0.80f;
     static constexpr float WALL_DECAY = 0.56f;
     static constexpr int SPREAD_PASSES = 2;
 
-    // Darkens every tile and takes the walls from `map`.
     void reset(const WorldMap& map);
     void emit(int x, int y, Vector3 color);
     void spread();

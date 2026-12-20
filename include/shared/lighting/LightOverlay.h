@@ -13,8 +13,6 @@
 
 namespace shared {
 
-// Lights the world by drawing the light map over it with multiply blending.
-// Bilinear filtering smooths the per-tile light across each tile, like Terraria's "Color" mode.
 class LightOverlay {
 public:
     explicit LightOverlay(float tileSize) : tileSize_{tileSize} {}

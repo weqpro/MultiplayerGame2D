@@ -108,16 +108,20 @@ struct AttackEventMessage {
     static constexpr auto fields(auto& self) { return std::tie(self.attacks); }
 };
 
+enum class MatchPhase : std::uint8_t { WAITING, RUNNING, OVER };
 enum class GameOver : std::uint8_t { NONE, BASE_DESTROYED, ALL_PLAYERS_DEAD };
 
 struct MatchStatusMessage {
     static constexpr network::Channel CHANNEL = network::RELIABLE;
 
+    MatchPhase phase{MatchPhase::WAITING};
     std::uint16_t wave{0};
     GameOver gameOver{GameOver::NONE};
-    float nextWaveIn{0.0f};    // seconds; zero while a wave is running
+    float nextWaveIn{0.0f};  // seconds
 
-    static constexpr auto fields(auto& self) { return std::tie(self.wave, self.gameOver, self.nextWaveIn); }
+    static constexpr auto fields(auto& self) {
+        return std::tie(self.phase, self.wave, self.gameOver, self.nextWaveIn);
+    }
 };
 
 struct MatchResetMessage {

@@ -133,8 +133,16 @@ void Renderer::drawEntityOverlay(const Entity& entity) const {
     }
 }
 
-int Renderer::drawSpectating(std::string_view name) const {
-    return shared::drawSpectating(name);
+bool Renderer::drawPlayButton() const {
+    return shared::drawPlayButton();
+}
+
+void Renderer::drawWaitingForHost() const {
+    shared::drawWaitingForHost();
+}
+
+int Renderer::drawSpectating(std::string_view name, bool waitingToJoin) const {
+    return shared::drawSpectating(name, waitingToJoin);
 }
 
 bool Renderer::drawGameOver(const MatchStatusMessage& status) const {

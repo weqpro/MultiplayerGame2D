@@ -9,7 +9,6 @@
 namespace shared {
 namespace {
 
-// Two detuned sines read as an irregular flame without the jitter of per-frame noise.
 float wobble(float time, uint32_t seed) {
     const float phase = static_cast<float>(seed % 6283u) / 1000.0f;
     return 0.5f + 0.3f * std::sin(7.3f * time + phase) + 0.2f * std::sin(17.9f * time + 2.1f * phase);

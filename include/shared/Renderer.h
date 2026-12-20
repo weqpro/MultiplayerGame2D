@@ -25,10 +25,11 @@ public:
                 int pingMs = -1);
     void renderMap(const WorldMap& map, const Rectangle& view) const;
     void loadAtlas(const std::filesystem::path& texturePath = "assets/blocks.png");
-    // Returns true when "Back to main menu" was clicked.
     [[nodiscard]] bool drawGameOver(const MatchStatusMessage& status) const;
+    [[nodiscard]] bool drawPlayButton() const;
+    void drawWaitingForHost() const;
     // Returns -1 or +1 when the spectated player should switch, 0 otherwise.
-    [[nodiscard]] int drawSpectating(std::string_view name) const;
+    [[nodiscard]] int drawSpectating(std::string_view name, bool waitingToJoin) const;
     void loadSprites(const std::string& path) { sprites_.load(path); }
 private:
     SpriteLibrary sprites_;

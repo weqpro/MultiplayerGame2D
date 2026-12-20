@@ -39,6 +39,11 @@ constexpr float WAVE_GAP = 6.0f;
 
 constexpr int NET_FONT = 18;
 
+constexpr float PLAY_W = 260.0f;
+constexpr float PLAY_H = 48.0f;
+constexpr int PLAY_FONT = 26;
+constexpr int WAITING_FONT = 24;
+
 constexpr int SPECTATE_FONT = 24;
 constexpr float SPECTATE_BOX = 56.0f;
 constexpr int SPECTATE_ARROW_FONT = 32;
@@ -137,6 +142,7 @@ inline void drawOtherPlayers(const EntityRegistry& entities, EntityId localPawn,
 }
 
 inline void drawBase(const EntityRegistry& entities, const MatchStatusMessage& status) {
+    if (status.phase == MatchPhase::WAITING) return;
     auto bases = entities.all<PlayerBase>();
     if (bases.begin() == bases.end()) return;
     const PlayerBase& base = *bases.begin();
@@ -171,7 +177,6 @@ inline void drawNetStats(float screenW, int pingMs) {
 
 } // namespace detail
 
-// Returns true when the Leave button was clicked.
 inline bool draw(const EntityRegistry& entities, EntityId localPawn, const MatchStatusMessage& status, int pingMs) {
     using namespace detail;
     const float w = static_cast<float>(GetScreenWidth());
@@ -187,13 +192,31 @@ inline bool draw(const EntityRegistry& entities, EntityId localPawn, const Match
     return leaveButton(w);
 }
 
-// Returns -1 or +1 when a switch button was clicked, 0 otherwise.
-inline int drawSpectating(std::string_view name) {
+inline bool drawPlayButton() {
+    using namespace detail;
+    const float w = static_cast<float>(GetScreenWidth());
+    const float h = static_cast<float>(GetScreenHeight());
+    const Rectangle r = {(w - PLAY_W) / 2.0f, h - BASE_BOTTOM_GAP - PLAY_H, PLAY_W, PLAY_H};
+    return button(r, "Play", PLAY_FONT, Color{30, 140, 60, 230}, Color{40, 180, 80, 255}, Color{20, 110, 45, 255});
+}
+
+inline void drawWaitingForHost() {
+    using namespace detail;
+    const float w = static_cast<float>(GetScreenWidth());
+    const float h = static_cast<float>(GetScreenHeight());
+    const char* text = "Waiting for host to start the game";
+    const float y = h - BASE_BOTTOM_GAP - (PLAY_H + static_cast<float>(WAITING_FONT)) / 2.0f;
+    shadowText(text, static_cast<int>((w - static_cast<float>(MeasureText(text, WAITING_FONT))) / 2.0f),
+               static_cast<int>(y), WAITING_FONT, RAYWHITE);
+}
+
+inline int drawSpectating(std::string_view name, bool waitingToJoin) {
     using namespace detail;
     const float w = static_cast<float>(GetScreenWidth());
     const float h = static_cast<float>(GetScreenHeight());
 
-    const std::string text = "You are dead, spectating " + std::string{name};
+    const std::string text = (waitingToJoin ? "You will join after this wave, spectating " : "You are dead, spectating ")
+                           + std::string{name};
     shadowText(text.c_str(), static_cast<int>((w - static_cast<float>(MeasureText(text.c_str(), SPECTATE_FONT))) / 2.0f),
                MARGIN + 4, SPECTATE_FONT, RED);
 

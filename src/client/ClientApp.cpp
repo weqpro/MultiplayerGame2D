@@ -102,24 +102,25 @@ void ClientApp::onTick(uint64_t /*tick*/) {
         }
     }
 
-    if (!mapReady_ || world_.pawn() == shared::NULL_ENTITY) {
+    if (!mapReady_) {
         drawMenu();
         return;
     }
 
     auto& [cam, camCtrl] = world_.camera();
     world_.tickVisuals(tickSeconds());
-    if (!boundReady_) {
-        auto& map = world_.worldMap();
-        constexpr float TILE = 16.0f;
-        camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE, static_cast<float>(map.height()) * TILE};
-        boundReady_ = true;
-    }
     const int pingMs = (peer_ && peer_->state == ENET_PEER_STATE_CONNECTED)
                        ? static_cast<int>(peer_->roundTripTime) : -1;
     const auto& entities = world_.entities();
     const auto* me = entities.find<shared::Player>(world_.pawn());
     const auto* followed = me ? me : spectator_.follow(entities, world_.pawn(), cam.target);
+    if (!boundReady_) {
+        auto& map = world_.worldMap();
+        constexpr float TILE = 16.0f;
+        camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE, static_cast<float>(map.height()) * TILE};
+        if (followed) camCtrl.snapTo(cam, followed->body().pos);
+        boundReady_ = true;
+    }
     if (followed) {
         camCtrl.update(cam, tickSeconds(), followed->body().pos, followed->body().pos - followed->prevPos());
     }
@@ -129,7 +130,10 @@ void ClientApp::onTick(uint64_t /*tick*/) {
     const bool leave = renderer_.render(entities, world_.worldMap(), cam, world_.matchStatus(), world_.pawn(),
                                         world_.activeAttacks(), pingMs);
     if (!me && followed && !world_.gameOver()) {
-        spectator_.step(entities, world_.pawn(), renderer_.drawSpectating(followed->username()));
+        spectator_.step(entities, world_.pawn(), renderer_.drawSpectating(followed->username(), world_.pawn() == shared::NULL_ENTITY));
+    }
+    if (world_.waitingForHost()) {
+        renderer_.drawWaitingForHost();
     }
     const bool toMenu = world_.gameOver() && renderer_.drawGameOver(world_.matchStatus());
     EndDrawing();

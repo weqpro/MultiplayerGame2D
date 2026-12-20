@@ -23,13 +23,12 @@ public:
     void update(World& world, float dt);
 
     [[nodiscard]] int wave() const noexcept { return wave_; }
-    // Zero while a wave is running.
+    [[nodiscard]] bool betweenWaves() const noexcept { return phase_ == Phase::Break; }
     [[nodiscard]] float nextWaveIn() const noexcept { return phase_ == Phase::Break ? phaseTimer_ : 0.0f; }
     [[nodiscard]] int aliveZombies() const noexcept { return static_cast<int>(alive_.size()); }
     [[nodiscard]] const std::vector<SpawnZone>& spawnerZones() const noexcept { return zones_; }
 
     [[nodiscard]] bool takeWaveChanged() noexcept;
-    // True once after every zombie of a wave is dead.
     [[nodiscard]] bool takeWaveCleared() noexcept;
 
 private:

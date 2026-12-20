@@ -20,8 +20,6 @@ namespace server {
 
 class World;
 
-enum class MatchState { Running, Lost };
-
 class Match {
 public:
     explicit Match(MatchSettings settings = {});
@@ -30,13 +28,17 @@ public:
 
     shared::Player& spawnPlayer(World& world, std::string name, shared::SpriteKind sprite);
 
-    MatchState update(World& world, float dt);
+    void begin();
+    void update(World& world, float dt);
     void lose(shared::GameOver reason);
 
-    [[nodiscard]] MatchState state() const noexcept { return state_; }
+    [[nodiscard]] shared::MatchPhase phase() const noexcept { return phase_; }
+    [[nodiscard]] bool acceptsNewPlayers() const noexcept {
+        return phase_ == shared::MatchPhase::WAITING ||
+               (phase_ == shared::MatchPhase::RUNNING && waves_ && waves_->betweenWaves());
+    }
     [[nodiscard]] shared::MatchStatusMessage status() const;
     [[nodiscard]] bool takeStatusChanged() noexcept;
-    // True once after each cleared wave, once the surviving players are healed.
     [[nodiscard]] bool takeWaveCleared() noexcept;
 
     [[nodiscard]] const MatchSettings& settings() const noexcept { return settings_; }
@@ -49,7 +51,7 @@ private:
     shared::EntityId base_{shared::NULL_ENTITY};
     std::optional<SpawnZone> playerZone_;
     std::optional<WaveManager> waves_;
-    MatchState state_ = MatchState::Running;
+    shared::MatchPhase phase_ = shared::MatchPhase::WAITING;
     shared::GameOver gameOver_ = shared::GameOver::NONE;
     bool statusChanged_ = false;
     bool waveCleared_ = false;
