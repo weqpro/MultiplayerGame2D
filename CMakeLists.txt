@@ -63,6 +63,8 @@ add_library(GameShared STATIC
   src/server/CollisionQuery.cpp
   src/shared/Bst.cpp
   src/shared/MainMenu.cpp
+  src/shared/lighting/LightMap.cpp
+  src/shared/lighting/LightOverlay.cpp
 )
 
 target_include_directories(GameShared PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

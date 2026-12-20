@@ -7,6 +7,8 @@
 
 #include <raylib.h>
 
+#include "shared/Tiles.h"
+
 namespace shared {
 
 struct BstConfig {
@@ -22,8 +24,8 @@ struct BstConfig {
 };
 namespace bsp {
 
-inline constexpr uint16_t WALL = 0;
-inline constexpr uint16_t FLOOR = 1;
+inline constexpr uint16_t WALL = tiles::WALL;
+inline constexpr uint16_t FLOOR = tiles::FLOOR;
 
 struct Leaf {
     Rectangle rect{};

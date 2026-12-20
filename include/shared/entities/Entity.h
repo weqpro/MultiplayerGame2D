@@ -1,6 +1,7 @@
 #ifndef SHARED_ENTITIES_ENTITY_H
 #define SHARED_ENTITIES_ENTITY_H
 
+#include <optional>
 #include <string_view>
 
 #include "shared/Sprites.h"
@@ -8,6 +9,7 @@
 #include "shared/types/Body.h"
 #include "shared/types/EntityKind.h"
 #include "shared/types/Ids.h"
+#include "shared/types/Light.h"
 #include "shared/types/SpawnInfo.h"
 
 namespace shared {
@@ -30,6 +32,7 @@ public:
 
     [[nodiscard]] const Appearance& appearance() const noexcept { return look_; }
     [[nodiscard]] virtual std::string_view label() const noexcept { return {}; }
+    [[nodiscard]] virtual std::optional<Light> light() const noexcept { return std::nullopt; }
 
     [[nodiscard]] virtual SpawnInfo describe() const;
     void updateAnimation(float dt) { body_.animationTime_ += dt; }

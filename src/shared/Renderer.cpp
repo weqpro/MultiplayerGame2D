@@ -9,17 +9,10 @@
 #include <thread>
 
 #include "shared/Hud.h"
+#include "shared/Tiles.h"
 
 namespace shared {
 namespace {
-
-
-static uint32_t tileHash(size_t c, size_t r) {
-    uint32_t h = static_cast<uint32_t>(c) * 374761393u
-               + static_cast<uint32_t>(r) * 668265263u;
-    h = (h ^ (h >> 13)) * 1274126177u;
-    return h ^ (h >> 16);
-}
 
 constexpr int LABEL_FONT_SIZE = 10;
 
@@ -41,7 +34,9 @@ constexpr int ATLAS_STRIDE_X = 16;
 constexpr int ATLAS_STRIDE_Y = 16;
 constexpr int ATLAS_COLS = 43;
 
-constexpr int GRASS_TILES[] = {1, 2, 3};
+constexpr int WALL_ATLAS = 0;
+constexpr int FLOOR_ATLAS[] = {1, 2, 3};
+constexpr int TORCH_ATLAS = 4;
 
 size_t clampIdx(float v) {
     return v < 0.0f ? 0 : static_cast<size_t>(v);
@@ -50,7 +45,7 @@ size_t clampIdx(float v) {
 } // namespace
 
 bool Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camera2D cam,
-                      EntityId localPawn, std::span<const ActiveAttack> attacks, int pingMs) const {
+                      EntityId localPawn, std::span<const ActiveAttack> attacks, int pingMs) {
     if (!IsTextureValid(atlas_)) {
         DrawText("Failed to load textures! Try buying a new PC", 20, 20, 20, RED);
         return false;
@@ -60,17 +55,23 @@ bool Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camer
     cam.target.y = std::round(cam.target.y * cam.zoom) / cam.zoom;
     Rectangle view = CameraWorldRect(cam);
 
+    light_.update(map, entities, static_cast<float>(GetTime()));
+
     BeginMode2D(cam);
     renderMap(map, view);
 
     for (const Entity& entity : entities.all()) {
-        drawEntity(entity, entity.id() == localPawn);
+        drawEntityBody(entity);
     }
-
     for (const auto& attack : attacks) {
         drawAttackArc(attack, entities);
     }
 
+    light_.draw();
+
+    for (const Entity& entity : entities.all()) {
+        drawEntityOverlay(entity);
+    }
     EndMode2D();
 
     DrawFPS(10, 10);
@@ -80,18 +81,10 @@ bool Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camer
     return draw(entities, localPawn, MAX_HEALTH);
 }
 
-void Renderer::drawEntity(const Entity& entity, bool local) const {
+void Renderer::drawEntityBody(const Entity& entity) const {
     const Vector2 pos = entity.body().pos;
     const Appearance& look = entity.appearance();
 
-    const Rectangle rect = {
-        pos.x - look.size.x / 2, pos.y - look.size.y / 2,
-        look.size.x, look.size.y
-    };
-
-    float visualHeight = look.size.y;
-
-    bool drewSprite = false;
     if (const auto* sprite = sprites_.find(look.sprite)) {
         if (const auto* anim = sprites_.findAnim(*sprite, entity.animationState())) {
             const int frame = shared::currentFrame(*anim, entity.animationTime());
@@ -104,14 +97,26 @@ void Renderer::drawEntity(const Entity& entity, bool local) const {
             const Rectangle dst = { pos.x - w / 2, pos.y - h / 2, w, h };
 
             DrawTexturePro(sprite->texture, src, dst, Vector2{0, 0}, 0.0f, WHITE);
-            visualHeight = h;
-            drewSprite = true;
+            return;
         }
     }
 
-    if (!drewSprite) {
-        DrawRectangleRec(rect, look.color);
+    DrawRectangleRec({pos.x - look.size.x / 2, pos.y - look.size.y / 2, look.size.x, look.size.y}, look.color);
+}
+
+float Renderer::visualHeight(const Entity& entity) const {
+    const Appearance& look = entity.appearance();
+    const auto* sprite = sprites_.find(look.sprite);
+    if (sprite && sprites_.findAnim(*sprite, entity.animationState())) {
+        return look.size.y * sprite->def.scale;
     }
+    return look.size.y;
+}
+
+void Renderer::drawEntityOverlay(const Entity& entity) const {
+    const Vector2 pos = entity.body().pos;
+    const Appearance& look = entity.appearance();
+    const float height = visualHeight(entity);
 
     const bool showHpBar = (entity.kind() == EntityKind::PLAYER) ||
                            (entity.kind() == EntityKind::PLAYER_BASE) ||
@@ -119,14 +124,14 @@ void Renderer::drawEntity(const Entity& entity, bool local) const {
     float barOffset = 0.0f;
     if (showHpBar) {
         const float ratio = entity.maxHealth() > 0.0f ? entity.body().health / entity.maxHealth() : 1.0f;
-        drawHealthBar(pos, Vector2{look.size.x, visualHeight}, ratio);
+        drawHealthBar(pos, Vector2{look.size.x, height}, ratio);
         barOffset = HP_BAR_HEIGHT + HP_BAR_GAP;
     }
 
     const std::string label{entity.label()};
     if (!label.empty()) {
         const int width = MeasureText(label.c_str(), LABEL_FONT_SIZE);
-        const float top = pos.y - visualHeight / 2 - LABEL_GAP - barOffset
+        const float top = pos.y - height / 2 - LABEL_GAP - barOffset
                         - static_cast<float>(LABEL_FONT_SIZE);
         DrawText(label.c_str(), static_cast<int>(pos.x) - width / 2,
                  static_cast<int>(top), LABEL_FONT_SIZE,RAYWHITE);
@@ -204,21 +209,20 @@ void Renderer::renderMap(const WorldMap& map, const Rectangle& view) const {
 
     for (size_t r = r0; r <= r1; ++r) {
         for (size_t c = c0; c <= c1; ++c) {
-            uint16_t id = map.tile(c, r);
-            int atlasIdx;
-            switch (id) {
-                case 1: {
-                    uint32_t roll = tileHash(c, r) % 100;
-                    if (roll < 75)      atlasIdx = GRASS_TILES[0];
-                    else if (roll < 92) atlasIdx = GRASS_TILES[1];
-                    else                atlasIdx = GRASS_TILES[2];
-                    break;
-                }
-                case 0: atlasIdx = 0;  break;
-                default: continue;
+            const Vector2 at{static_cast<float>(c * TILE), static_cast<float>(r * TILE)};
+            const uint16_t id = map.tile(c, r);
+            if (id == tiles::WALL) {
+                DrawTextureRec(atlas_, source(WALL_ATLAS), at, WHITE);
+                continue;
             }
-            DrawTextureRec(atlas_, source(atlasIdx),
-                            { (float)(c * TILE), (float)(r * TILE) }, WHITE);
+            if (id != tiles::FLOOR && id != tiles::TORCH) continue;
+
+            const uint32_t roll = tiles::hash(int(c), int(r)) % 100;
+            const int floor = roll < 75 ? FLOOR_ATLAS[0] : roll < 92 ? FLOOR_ATLAS[1] : FLOOR_ATLAS[2];
+            DrawTextureRec(atlas_, source(floor), at, WHITE);
+            if (id == tiles::TORCH) {
+                DrawTextureRec(atlas_, source(TORCH_ATLAS), at, WHITE);
+            }
         }
     }
 }

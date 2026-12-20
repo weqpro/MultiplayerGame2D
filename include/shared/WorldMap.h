@@ -40,6 +40,8 @@ public:
     std::span<const uint64_t> row(uint32_t y) const {
         return {&bits_[size_t(y) * wordsPerRow_], wordsPerRow_};
     }
+    const std::vector<uint64_t>& words() const { return bits_; }
+    static size_t wordCount(size_t w, size_t h) { return (w + 63) / 64 * h; }
 
     BitGrid(size_t w, size_t h, std::vector<uint64_t>&& bits) : w_(w), h_(h), wordsPerRow_((w + 63) / 64), bits_(std::move(bits)) {}
 
@@ -83,6 +85,7 @@ public:
     size_t width()  const { return width_; }
     size_t height() const { return height_; }
     const std::vector<uint16_t>& layer() const {return layer_; }
+    const BitGrid& collisions() const { return collisions_; }
 
     uint16_t tile(size_t x, size_t y) const { return layer_[y * width_ + x]; }
 

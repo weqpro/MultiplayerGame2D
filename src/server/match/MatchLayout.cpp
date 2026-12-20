@@ -4,6 +4,9 @@
 #include <deque>
 #include <iostream>
 #include <limits>
+#include <random>
+
+#include "shared/Tiles.h"
 
 namespace server {
 namespace {
@@ -18,7 +21,9 @@ public:
     int height() const { return h_; }
     bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < w_ && y < h_; }
     bool floor(int x, int y) const { return inside(x, y) && tiles_[index(x, y)] == shared::bsp::FLOOR; }
+    bool wall(int x, int y) const { return inside(x, y) && tiles_[index(x, y)] == shared::bsp::WALL; }
     int index(int x, int y) const { return y * w_ + x; }
+    void set(Tile t, uint16_t tile) { tiles_[index(t.x, t.y)] = tile; }
 
     void carveDisk(Tile c, int radius) {
         for (int dy = -radius; dy <= radius; ++dy) {
@@ -117,10 +122,46 @@ void pickSpread(std::vector<Candidate> candidates, std::vector<Tile>& chosen, co
     }
 }
 
+bool nextToWall(const Grid& grid, Tile t) {
+    return grid.wall(t.x + 1, t.y) || grid.wall(t.x - 1, t.y) || grid.wall(t.x, t.y + 1) || grid.wall(t.x, t.y - 1);
+}
+
+bool outsideClearing(Tile t, Tile center, int radius) {
+    const float r = static_cast<float>(radius + 1);
+    return distSq(t, center) > r * r;
+}
+
+void placeTorches(Grid& grid, const MatchLayout& layout, const MatchSettings& settings, std::mt19937& rng) {
+    const float spacingSq = settings.torchSpacing * settings.torchSpacing;
+    const float spawnerGapSq = settings.torchDistanceFromSpawner * settings.torchDistanceFromSpawner;
+    auto allowed = [&](Tile t) {
+        return outsideClearing(t, layout.base, settings.baseClearingRadius) &&
+               std::ranges::none_of(layout.spawners, [&](Tile s) { return distSq(t, s) < spawnerGapSq; });
+    };
+
+    std::vector<Tile> candidates;
+    for (int y = 0; y < grid.height(); ++y) {
+        for (int x = 0; x < grid.width(); ++x) {
+            const Tile t{x, y};
+            if (grid.floor(x, y) && nextToWall(grid, t) && allowed(t)) candidates.push_back(t);
+        }
+    }
+    std::ranges::shuffle(candidates, rng);
+
+    std::vector<Tile> torches;
+    for (const Tile& c : candidates) {
+        const bool crowded = std::ranges::any_of(torches, [&](Tile t) { return distSq(t, c) < spacingSq; });
+        if (!crowded) torches.push_back(c);
+    }
+    for (const Tile& t : torches) {
+        grid.set(t, shared::tiles::TORCH);
+    }
+}
+
 } // namespace
 
 MatchLayout planMatchLayout(std::vector<uint16_t>& tiles, int width, int height,
-                            const shared::bsp::Layout& layout, const MatchSettings& settings) {
+                            const shared::bsp::Layout& layout, const MatchSettings& settings, std::mt19937& rng) {
     Grid grid{tiles, width, height};
 
     MatchLayout result;
@@ -163,6 +204,7 @@ MatchLayout planMatchLayout(std::vector<uint16_t>& tiles, int width, int height,
     for (const Tile& t : result.spawners) {
         grid.carveDisk(t, settings.spawnerClearingRadius);
     }
+    placeTorches(grid, result, settings, rng);
     return result;
 }
 

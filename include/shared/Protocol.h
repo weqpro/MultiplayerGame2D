@@ -80,8 +80,9 @@ struct MapInfo {
     size_t width = 0;
     size_t height = 0;
     std::vector<uint16_t> layer;
+    std::vector<uint64_t> solid;  // BitGrid words
 
-    static constexpr auto fields(auto& self) { return std::tie(self.width, self.height, self.layer); }
+    static constexpr auto fields(auto& self) { return std::tie(self.width, self.height, self.layer, self.solid); }
 };
 
 struct MapMessage {
