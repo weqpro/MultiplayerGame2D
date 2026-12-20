@@ -35,12 +35,12 @@ public:
     [[nodiscard]] virtual std::optional<Light> light() const noexcept { return std::nullopt; }
 
     [[nodiscard]] virtual SpawnInfo describe() const;
-    void updateAnimation(float dt) { animationTime_ += dt; }
-    float animationTime() const { return animationTime_; }
+    void updateAnimation(float dt) { body_.animationTime_ += dt; }
+    float animationTime() const { return body_.animationTime_; }
 
     void setAnimationState(const AnimationState state);
 
-    const AnimationState& animationState() const { return animationState_; }
+    const AnimationState& animationState() const { return body_.animationState; }
 protected:
     Entity(EntityId id, const Body& body, const Appearance& look)
         : id_{id}, body_{body}, look_{look}, maxHealth_{body.health} {}
@@ -50,8 +50,6 @@ private:
     Body body_;
     Appearance look_;
     HealthPoint maxHealth_;
-    float animationTime_  = 0.0f;
-    AnimationState animationState_ = AnimationState::IDLE;
 };
 
 }

@@ -9,6 +9,7 @@
 #include "server/match/MatchLayout.h"
 #include "shared/Bst.h"
 #include "shared/Tiles.h"
+#include "shared/SpriteLibrary.h"
 #include "shared/WorldMap.h"
 #include "shared/entities/PlayerBase.h"
 #include "shared/entities/ZombieSpawner.h"
@@ -63,7 +64,7 @@ bool Match::start(World& world, std::optional<uint32_t> seed) {
     return true;
 }
 
-shared::Player& Match::spawnPlayer(World& world, std::string name, Color color) {
+shared::Player& Match::spawnPlayer(World& world, std::string name, shared::SpriteKind sprite) {
     const SpawnZone::Rules rules{.size = shared::Appearance{}.size};
 
     std::optional<Vector2> pos;
@@ -80,7 +81,7 @@ shared::Player& Match::spawnPlayer(World& world, std::string name, Color color) 
     }
 
     return world.spawn<shared::Player>(shared::Body{.pos = pos.value_or(Vector2{0, 0})},
-                                       shared::Appearance{.color = color}, std::move(name));
+                                       shared::Appearance{.sprite = sprite}, std::move(name));
 }
 
 MatchState Match::update(World& world, float dt) {
