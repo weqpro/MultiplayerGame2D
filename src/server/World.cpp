@@ -97,4 +97,13 @@ void World::addFixedGoal(shared::EntityId owner, int tileX, int tileY) {
     flowFields_.addFixedGoal(owner, tileX, tileY);
 }
 
+void World::reset() {
+    possessions_.clear();
+    registry_ = shared::EntityRegistry{};
+    events_ = {};
+    decisions_.clear();
+    setMap(shared::WorldMap{});
+    cam_ = CameraWrapper{};
+}
+
 }

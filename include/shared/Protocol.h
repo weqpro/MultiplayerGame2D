@@ -116,6 +116,12 @@ struct MatchStatusMessage {
     static constexpr auto fields(auto& self) { return std::tie(self.wave, self.gameOver); }
 };
 
+struct MatchResetMessage {
+    static constexpr network::Channel CHANNEL = network::RELIABLE;
+
+    static constexpr auto fields(auto& /*self*/) { return std::tie(); }
+};
+
 struct JoinMessage {
     static constexpr network::Channel CHANNEL = network::RELIABLE;
     std::vector<char> name;
@@ -135,7 +141,7 @@ struct ClientMessagesOf<std::variant<As...>> {
 // ControlsMessage = 0, then one ActionMessage<A> per Action alternative, in variant order.
 using ClientMessages = ClientMessagesOf<Action>::type;
 using ServerMessages = MessageList<PossessMessage, SpawnMessage, DespawnMessage, SnapshotMessage, MapMessage,
-                                   AttackEventMessage, MatchStatusMessage>;
+                                   AttackEventMessage, MatchStatusMessage, MatchResetMessage>;
 
 
 }

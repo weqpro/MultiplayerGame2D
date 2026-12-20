@@ -20,7 +20,7 @@ public:
                 std::span<const ActiveAttack> attacks = {},
                 int pingMs = -1) const;
     void renderMap(const WorldMap& map, const Rectangle& view) const;
-    void drawMatchStatus(int wave, bool gameOver) const;
+    [[nodiscard]] bool drawMatchStatus(int wave, bool gameOver) const;
     void loadAtlas(const std::filesystem::path& texturePath = "assets/textures.png");
     void loadSprites(const std::string& path) { sprites_.load(path); }
 private:

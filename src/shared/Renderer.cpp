@@ -135,17 +135,20 @@ void Renderer::drawEntity(const Entity& entity, bool local) const {
     }
 }
 
-void Renderer::drawMatchStatus(int wave, bool gameOver) const {
+bool Renderer::drawMatchStatus(int wave, bool gameOver) const {
     constexpr int HUD_FONT = 20;
     const char* waveText = wave > 0 ? TextFormat("Wave %d", wave) : "Get ready";
     const int waveWidth = MeasureText(waveText, HUD_FONT);
     DrawText(waveText, GetScreenWidth() - waveWidth - 10, 10, HUD_FONT, DARKGRAY);
 
     if (!gameOver) {
-        return;
+        return false;
     }
     constexpr int BANNER_FONT = 48;
     constexpr int SUB_FONT = 20;
+    constexpr int BUTTON_FONT = 24;
+    constexpr float BUTTON_W = 320.0f;
+    constexpr float BUTTON_H = 50.0f;
     DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Color{0, 0, 0, 140});
     const char* title = "GAME OVER";
     const char* subtitle = TextFormat("The base fell on wave %d", wave);
@@ -153,6 +156,10 @@ void Renderer::drawMatchStatus(int wave, bool gameOver) const {
     const int cy = GetScreenHeight() / 2;
     DrawText(title, cx - MeasureText(title, BANNER_FONT) / 2, cy - BANNER_FONT, BANNER_FONT, RED);
     DrawText(subtitle, cx - MeasureText(subtitle, SUB_FONT) / 2, cy + 8, SUB_FONT, RAYWHITE);
+
+    const Rectangle r = {static_cast<float>(cx) - BUTTON_W / 2.0f, static_cast<float>(cy + 8 + SUB_FONT + 30),
+                         BUTTON_W, BUTTON_H};
+    return detail::button(r, "Back to main menu", BUTTON_FONT, Color{50, 50, 70, 255}, BLUE, DARKBLUE);
 }
 
 void Renderer::drawHealthBar(Vector2 entityPos, Vector2 entitySize, float healthRatio) const {

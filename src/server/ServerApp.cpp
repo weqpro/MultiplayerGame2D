@@ -5,6 +5,7 @@
 #include <iterator>
 #include <span>
 #include <string>
+#include <utility>
 #include <raylib.h>
 
 #include "server/controllers/NetworkController.h"
@@ -67,8 +68,6 @@ bool ServerApp::onStartUp() {
               << " (up to " << peerCount_ << " peers).\n";
 
     renderer_.loadAtlas();
-    
-    const auto& map = world_.worldMap();
 
     try {
         renderer_.loadSprites("assets/animations.json");
@@ -79,6 +78,12 @@ bool ServerApp::onStartUp() {
     if (!match_.start(world_)) {
         return false;
     }
+    spawnAmbientZombies();
+    return true;
+}
+
+void ServerApp::spawnAmbientZombies() {
+    const auto& map = world_.worldMap();
     std::random_device rd;
     std::mt19937 gen(rd());
     std::uniform_int_distribution<int> dist(0, 1);
@@ -98,6 +103,23 @@ bool ServerApp::onStartUp() {
         auto& npc = world_.spawn<shared::NPC>(shared::Body{.pos = home},
                                               shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}, .sprite = sprite.has_value() ? sprite.value() : shared::SpriteKind::NONE});
         world_.possess<ZombieController>(npc, home, NPC_LEASH, 120.0f);
+    }
+}
+
+bool ServerApp::restartMatch() {
+    context_.broadcast(shared::MatchResetMessage{});
+    world_.reset();
+    activeAttacks_.clear();
+    frozen_ = false;
+    if (!match_.start(world_)) {
+        return false;
+    }
+    spawnAmbientZombies();
+
+    auto sessions = std::exchange(sessions_, {});
+    for (auto& [peer, session] : sessions) {
+        replicator_.leave(peer);
+        spawnClient(peer, std::move(session.name));
     }
     return true;
 }
@@ -180,6 +202,10 @@ void ServerApp::handle(ENetPeer* peer, const shared::JoinMessage& message) {
     if (name.size() > 16) name.resize(16);
     if (name.empty()) name = "player";
 
+    spawnClient(peer, std::move(name));
+}
+
+void ServerApp::spawnClient(ENetPeer* peer, std::string name) {
     auto pos = randomFloorPoint(world_.worldMap());
     if (!pos) {
         std::cout << "Failed to place player: " << name << std::endl;
@@ -188,10 +214,11 @@ void ServerApp::handle(ENetPeer* peer, const shared::JoinMessage& message) {
 
     auto& pawn = world_.spawn<shared::Player>(shared::Body{.pos = pos.value()},
                                               shared::Appearance{.color = randomPlayerColor()},
-                                              std::move(name));
+                                              name);
     world_.possess<NetworkController>(pawn);
-    sessions_[peer] = pawn.id();
+    sessions_[peer] = Session{pawn.id(), std::move(name)};
     replicator_.join(peer, pawn.id());
+    context_.send(peer, match_.status());
 }
 
 void ServerApp::enqueueAction(ENetPeer* peer, const shared::Action& action) {
@@ -205,7 +232,7 @@ NetworkController* ServerApp::networkControllerOf(ENetPeer* peer) {
     if (session == sessions_.end()) {
         return nullptr;
     }
-    return world_.controllerOf<NetworkController>(session->second);
+    return world_.controllerOf<NetworkController>(session->second.pawn);
 }
 
 void ServerApp::onDisconnect(ENetPeer* peer) {
@@ -220,7 +247,7 @@ void ServerApp::onDisconnect(ENetPeer* peer) {
     if (session == sessions_.end()) {
         return;
     }
-    world_.despawn(session->second);
+    world_.despawn(session->second.pawn);
     sessions_.erase(session);
 }
 
@@ -250,8 +277,11 @@ void ServerApp::onTick(uint64_t tick) {
         EndDrawing();
         if (action == shared::MainMenu::Result::Quit) {
             stop();
-        } else if (action == shared::MainMenu::Result::Start && !startGame(menu_.username())) {
-            stop();
+        } else if (action == shared::MainMenu::Result::Start) {
+            const bool ready = match_.state() != MatchState::Lost || restartMatch();
+            if (!ready || !startGame(menu_.username())) {
+                stop();
+            }
         }
         return;
     }
@@ -261,10 +291,10 @@ void ServerApp::onTick(uint64_t tick) {
     ClearBackground(RAYWHITE);
     const auto status = match_.status();
     if (!me) {
-        const auto leave = renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
-        renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
+        const bool leave = renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
+        const bool toMenu = renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
         EndDrawing();
-        if (leave) leaveToMenu();
+        if (leave || toMenu) leaveToMenu();
         return;
     }
     camCtrl.update(cam, tickSeconds(), me->body().pos, me->body().pos - me->prevPos());
@@ -384,9 +414,9 @@ void ServerApp::onTick(uint64_t tick) {
         EndMode2D();
     }
 #endif
-    renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
+    const bool toMenu = renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
     EndDrawing();
-    if (leave) leaveToMenu();
+    if (leave || toMenu) leaveToMenu();
 
 }
 
@@ -397,6 +427,10 @@ void ServerApp::leaveToMenu() {
     hostPawn_ = shared::NULL_ENTITY;
     inGame_ = false;
     while (GetCharPressed() > 0) {}
-    menu_.setStatus("You left the game. The server is still running.");
+    if (match_.state() == MatchState::Lost) {
+        menu_.setStatus("Game over. Press Start to create a new game.");
+    } else {
+        menu_.setStatus("You left the game. The server is still running.");
+    }
 }
 } // namespace server

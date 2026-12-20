@@ -122,16 +122,16 @@ void ClientApp::onTick(uint64_t /*tick*/) {
     ClearBackground(RAYWHITE);
     if (!me) {
         auto leave = renderer_.render(world_.entities(), world_.worldMap(), cam, world_.pawn(), world_.activeAttacks(), pingMs);
-        renderer_.drawMatchStatus(world_.matchStatus().wave, world_.gameOver());
+        const bool toMenu = renderer_.drawMatchStatus(world_.matchStatus().wave, world_.gameOver());
         EndDrawing();
-        if (leave) leaveToMenu();
+        if (leave || toMenu) leaveToMenu();
         return;
     }
     camCtrl.update(cam, tickSeconds(), me->body().pos, me->body().pos - me->prevPos());
-    renderer_.drawMatchStatus(world_.matchStatus().wave, world_.gameOver());
     const bool leave = renderer_.render(world_.entities(), world_.worldMap(), cam, world_.pawn(), world_.activeAttacks(), pingMs);
-    if (leave) leaveToMenu();
+    const bool toMenu = renderer_.drawMatchStatus(world_.matchStatus().wave, world_.gameOver());
     EndDrawing();
+    if (leave || toMenu) leaveToMenu();
 }
 
 void ClientApp::leaveToMenu() {
@@ -180,8 +180,12 @@ void ClientApp::onReceive(ENetPeer* /*peer*/, ENetPacket* packet, uint8_t /*chan
     const std::span<const std::byte> data(reinterpret_cast<const std::byte*>(packet->data), packet->dataLength);
     const auto result = shared::dispatch<shared::ServerMessages>(data, [this](const auto& message) {
         world_.apply(message);
-        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(message)>, shared::MapMessage>) {
+        using M = std::remove_cvref_t<decltype(message)>;
+        if constexpr (std::is_same_v<M, shared::MapMessage>) {
             mapReady_ = true;
+        } else if constexpr (std::is_same_v<M, shared::MatchResetMessage>) {
+            mapReady_ = false;
+            boundReady_ = false;
         }
     });
     if (result != shared::DispatchResult::OK) {

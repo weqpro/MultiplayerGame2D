@@ -27,6 +27,7 @@ public:
     void apply(const shared::MapMessage& message);
     void apply(const shared::AttackEventMessage& message);
     void apply(const shared::MatchStatusMessage& message);
+    void apply(const shared::MatchResetMessage& message);
 
     void tickVisuals(float dt);
 
