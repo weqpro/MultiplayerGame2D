@@ -94,6 +94,10 @@ add_executable(MultiplayerGame2D_Server
   src/server/WebServerContext.cpp
   src/server/World.cpp
   src/server/main.cpp
+  src/server/match/Match.cpp
+  src/server/match/MatchLayout.cpp
+  src/server/match/SpawnZone.cpp
+  src/server/match/WaveManager.cpp
 )
 
 target_link_libraries(MultiplayerGame2D_Server PRIVATE GameShared raylib Threads::Threads)

@@ -1,6 +1,7 @@
 #ifndef SHARED_PROTOCOL_H
 #define SHARED_PROTOCOL_H
 
+#include <cstdint>
 #include <tuple>
 #include <variant>
 #include <vector>
@@ -106,6 +107,15 @@ struct AttackEventMessage {
     static constexpr auto fields(auto& self) { return std::tie(self.attacks); }
 };
 
+struct MatchStatusMessage {
+    static constexpr network::Channel CHANNEL = network::RELIABLE;
+
+    std::uint16_t wave{0};
+    std::uint8_t gameOver{0};  // bool is not serializable
+
+    static constexpr auto fields(auto& self) { return std::tie(self.wave, self.gameOver); }
+};
+
 struct JoinMessage {
     static constexpr network::Channel CHANNEL = network::RELIABLE;
     std::vector<char> name;
@@ -124,7 +134,8 @@ struct ClientMessagesOf<std::variant<As...>> {
 // Wire id = position in the list. Client and server are always built from the same source.
 // ControlsMessage = 0, then one ActionMessage<A> per Action alternative, in variant order.
 using ClientMessages = ClientMessagesOf<Action>::type;
-using ServerMessages = MessageList<PossessMessage, SpawnMessage, DespawnMessage, SnapshotMessage, MapMessage, AttackEventMessage>;
+using ServerMessages = MessageList<PossessMessage, SpawnMessage, DespawnMessage, SnapshotMessage, MapMessage,
+                                   AttackEventMessage, MatchStatusMessage>;
 
 
 }

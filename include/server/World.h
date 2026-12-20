@@ -4,7 +4,6 @@
 #include <cassert>
 #include <concepts>
 #include <memory>
-#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -77,8 +76,9 @@ public:
 #endif
     [[nodiscard]] CameraWrapper& camera() noexcept { return cam_; }
     [[nodiscard]] const CameraWrapper& camera() const noexcept { return cam_; }
-    void setMap(const std::filesystem::path& mapPath = "assets/test_map.json");
-    void generateMap(int width, int height, std::optional<uint32_t> seed = std::nullopt);
+    void loadMapFile(const std::filesystem::path& mapPath = "assets/test_map.json");
+    void setMap(shared::WorldMap map, shared::bsp::Layout layout = {});
+    void addFixedGoal(shared::EntityId owner, int tileX, int tileY);
 
 private:
     // Despawns every agent at 0 health. Runs after all actions, so same-tick hits all land.

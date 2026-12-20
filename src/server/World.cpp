@@ -1,6 +1,5 @@
 #include "server/World.h"
 
-#include <array>
 #include <iostream>
 #include <raylib.h>
 #include <utility>
@@ -76,34 +75,26 @@ std::vector<shared::ActiveAttack> World::pendingActiveAttacks() const {
     return result;
 }
 
-void World::setMap(const std::filesystem::path& mapPath) {
+void World::loadMapFile(const std::filesystem::path& mapPath) {
     for (size_t i = 0; i < LOAD_MAP_RETRY; ++i) {
-        auto map = worldMap_.fromFile(mapPath);
+        auto map = shared::WorldMap::fromFile(mapPath);
         if (map) {
-            worldMap_ = std::move(map.value());
-            layout_ = {};
-            occupancy_ = OccupancyMap(worldMap_.width(), worldMap_.height());
-            flowFields_ = FlowFieldManager(worldMap_.width(), worldMap_.height());
+            setMap(std::move(*map));
             return;
         }
     }
-    DrawText("Failed to load map! Try buying a new PC", 20, 20, 20, RED);
+    std::cerr << "Failed to load map " << mapPath << std::endl;
 }
 
-
-void World::generateMap(int width, int height, std::optional<uint32_t> seed) {
-    auto [grid, layout] = shared::bsp::generate(width, height, {}, seed);
-    constexpr std::array SOLID{shared::bsp::WALL};
-    constexpr std::array NON_SOLID{shared::bsp::FLOOR};
-    auto map = shared::WorldMap::fromGrid(width, height, std::move(grid), SOLID, NON_SOLID);
-    if (!map) {
-        std::cerr << "Failed to build generated map" << std::endl;
-        return;
-    }
-    worldMap_ = std::move(*map);
+void World::setMap(shared::WorldMap map, shared::bsp::Layout layout) {
+    worldMap_ = std::move(map);
     layout_ = std::move(layout);
     occupancy_ = OccupancyMap(worldMap_.width(), worldMap_.height());
     flowFields_ = FlowFieldManager(worldMap_.width(), worldMap_.height());
+}
+
+void World::addFixedGoal(shared::EntityId owner, int tileX, int tileY) {
+    flowFields_.addFixedGoal(owner, tileX, tileY);
 }
 
 }

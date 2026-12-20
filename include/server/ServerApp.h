@@ -17,6 +17,7 @@
 #include "server/controllers/NetworkController.h"
 #include "server/WebServerContext.h"
 #include "server/World.h"
+#include "server/match/Match.h"
 #include "shared/MainMenu.h"
 
 namespace server {
@@ -65,6 +66,8 @@ private:
     size_t connectedPeers_{0};
 
     World world_;
+    Match match_;
+    bool frozen_{false};
     Replicator replicator_{context_};
     shared::Renderer renderer_;
 

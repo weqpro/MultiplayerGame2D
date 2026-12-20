@@ -11,6 +11,7 @@ SpawnInfo Entity::describe() const {
         .body = body_,
         .look = look_,
         .name = std::string{label()},
+        .maxHealth = maxHealth_,
     };
 }
 

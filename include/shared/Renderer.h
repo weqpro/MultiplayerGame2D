@@ -20,12 +20,13 @@ public:
                 std::span<const ActiveAttack> attacks = {},
                 int pingMs = -1) const;
     void renderMap(const WorldMap& map, const Rectangle& view) const;
+    void drawMatchStatus(int wave, bool gameOver) const;
     void loadAtlas(const std::filesystem::path& texturePath = "assets/textures.png");
     void loadSprites(const std::string& path) { sprites_.load(path); }
 private:
     SpriteLibrary sprites_;
     void drawEntity(const Entity& entity, bool local) const;
-    void drawHealthBar(Vector2 entityPos, Vector2 entitySize, float health) const;
+    void drawHealthBar(Vector2 entityPos, Vector2 entitySize, float healthRatio) const;
     void drawAttackArc(const ActiveAttack& attack, const EntityRegistry& entities) const;
     Texture2D atlas_;
     Rectangle source(int index) const;

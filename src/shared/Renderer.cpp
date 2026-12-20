@@ -22,7 +22,6 @@ constexpr float LOCAL_RING_GAP = 3.0f;
 constexpr float HP_BAR_WIDTH  = 24.0f;
 constexpr float HP_BAR_HEIGHT = 3.0f;
 constexpr float HP_BAR_GAP    = 2.0f;
-constexpr HealthPoint MAX_HEALTH = 100.0f;
 
 constexpr float ATTACK_ARC_HALF_ANGLE = 30.0f;
 constexpr float ATTACK_ARC_DURATION = 0.15f;
@@ -116,10 +115,12 @@ void Renderer::drawEntity(const Entity& entity, bool local) const {
     }
 
     const bool showHpBar = (entity.kind() == EntityKind::PLAYER) ||
-                           (entity.body().health < MAX_HEALTH);
+                           (entity.kind() == EntityKind::PLAYER_BASE) ||
+                           (entity.body().health < entity.maxHealth());
     float barOffset = 0.0f;
     if (showHpBar) {
-        drawHealthBar(pos, Vector2{look.size.x, visualHeight}, entity.body().health);
+        const float ratio = entity.maxHealth() > 0.0f ? entity.body().health / entity.maxHealth() : 1.0f;
+        drawHealthBar(pos, Vector2{look.size.x, visualHeight}, ratio);
         barOffset = HP_BAR_HEIGHT + HP_BAR_GAP;
     }
 
@@ -133,8 +134,28 @@ void Renderer::drawEntity(const Entity& entity, bool local) const {
     }
 }
 
-void Renderer::drawHealthBar(Vector2 entityPos, Vector2 entitySize, float health) const {
-    const float ratio = std::clamp(health / MAX_HEALTH, 0.0f, 1.0f);
+void Renderer::drawMatchStatus(int wave, bool gameOver) const {
+    constexpr int HUD_FONT = 20;
+    const char* waveText = wave > 0 ? TextFormat("Wave %d", wave) : "Get ready";
+    const int waveWidth = MeasureText(waveText, HUD_FONT);
+    DrawText(waveText, GetScreenWidth() - waveWidth - 10, 10, HUD_FONT, DARKGRAY);
+
+    if (!gameOver) {
+        return;
+    }
+    constexpr int BANNER_FONT = 48;
+    constexpr int SUB_FONT = 20;
+    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Color{0, 0, 0, 140});
+    const char* title = "GAME OVER";
+    const char* subtitle = TextFormat("The base fell on wave %d", wave);
+    const int cx = GetScreenWidth() / 2;
+    const int cy = GetScreenHeight() / 2;
+    DrawText(title, cx - MeasureText(title, BANNER_FONT) / 2, cy - BANNER_FONT, BANNER_FONT, RED);
+    DrawText(subtitle, cx - MeasureText(subtitle, SUB_FONT) / 2, cy + 8, SUB_FONT, RAYWHITE);
+}
+
+void Renderer::drawHealthBar(Vector2 entityPos, Vector2 entitySize, float healthRatio) const {
+    const float ratio = std::clamp(healthRatio, 0.0f, 1.0f);
 
     Color barColor;
     if (ratio > 0.6f)      barColor = {0, 228, 48, 255};

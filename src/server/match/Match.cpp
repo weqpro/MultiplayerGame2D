@@ -1,0 +1,114 @@
+#include "server/match/Match.h"
+
+#include <array>
+#include <iostream>
+#include <utility>
+#include <vector>
+
+#include "server/World.h"
+#include "server/match/MatchLayout.h"
+#include "shared/Bst.h"
+#include "shared/WorldMap.h"
+#include "shared/entities/PlayerBase.h"
+#include "shared/entities/ZombieSpawner.h"
+
+namespace server {
+namespace {
+
+constexpr Color BASE_COLOR = GOLD;
+constexpr Color SPAWNER_COLOR = {110, 20, 30, 255};
+constexpr Vector2 SPAWNER_SIZE{14.0f, 14.0f};
+
+} // namespace
+
+Match::Match(MatchSettings settings) : settings_{std::move(settings)} {}
+
+bool Match::start(World& world, std::optional<uint32_t> seed) {
+    const uint32_t mapSeed = seed.value_or(std::random_device{}());
+    std::cout << "Match seed: " << mapSeed << std::endl;
+    rng_.seed(mapSeed);
+
+    const int w = settings_.mapWidth;
+    const int h = settings_.mapHeight;
+    auto [grid, bspLayout] = shared::bsp::generate(w, h, {}, mapSeed);
+    const MatchLayout layout = planMatchLayout(grid, w, h, bspLayout, settings_);
+
+    constexpr std::array SOLID{shared::bsp::WALL};
+    constexpr std::array NON_SOLID{shared::bsp::FLOOR};
+    auto map = shared::WorldMap::fromGrid(w, h, std::move(grid), SOLID, NON_SOLID);
+    if (!map) {
+        std::cerr << "Failed to build the generated map" << std::endl;
+        return false;
+    }
+    world.setMap(std::move(*map), std::move(bspLayout));
+
+    auto& base = world.spawn<shared::PlayerBase>(
+        shared::Body{.pos = tileCenter(layout.base), .health = settings_.baseHealth},
+        shared::Appearance{.color = BASE_COLOR, .size = settings_.baseSize});
+    base_ = base.id();
+    world.addFixedGoal(base_, layout.base.x, layout.base.y);
+
+    std::vector<SpawnZone> spawnerZones;
+    for (const Tile& t : layout.spawners) {
+        world.spawn<shared::ZombieSpawner>(shared::Body{.pos = tileCenter(t)},
+                                           shared::Appearance{.color = SPAWNER_COLOR, .size = SPAWNER_SIZE});
+        spawnerZones.emplace_back(world.worldMap(), t, settings_.zombieSpawnRadius, rng_);
+    }
+
+    playerZone_.emplace(world.worldMap(), layout.base, settings_.playerSpawnRadius, rng_);
+    waves_.emplace(settings_, std::move(spawnerZones), base_, static_cast<uint32_t>(rng_()));
+    state_ = MatchState::Running;
+    statusChanged_ = true;
+    return true;
+}
+
+shared::Player& Match::spawnPlayer(World& world, std::string name, Color color) {
+    const SpawnZone::Rules rules{.size = shared::Appearance{}.size};
+
+    std::optional<Vector2> pos;
+    if (playerZone_) {
+        pos = playerZone_->findFreeSpot(world.entities(), world.worldMap(), rules);
+        if (!pos) {
+            SpawnZone wider{world.worldMap(), playerZone_->center(), playerZone_->radius() * 2, rng_};
+            pos = wider.findFreeSpot(world.entities(), world.worldMap(), rules);
+        }
+        if (!pos) {
+            std::cerr << "No free spot near the base for " << name << "; spawning on the base tile" << std::endl;
+            pos = tileCenter(playerZone_->center());
+        }
+    }
+
+    return world.spawn<shared::Player>(shared::Body{.pos = pos.value_or(Vector2{0, 0})},
+                                       shared::Appearance{.color = color}, std::move(name));
+}
+
+MatchState Match::update(World& world, float dt) {
+    if (state_ == MatchState::Lost) {
+        return state_;
+    }
+    if (waves_) {
+        waves_->update(world, dt);
+        if (waves_->takeWaveChanged()) {
+            statusChanged_ = true;
+        }
+    }
+    if (world.entities().find(base_) == nullptr) {
+        state_ = MatchState::Lost;
+        statusChanged_ = true;
+        std::cout << "The base was destroyed on wave " << (waves_ ? waves_->wave() : 0) << ". Game over." << std::endl;
+    }
+    return state_;
+}
+
+shared::MatchStatusMessage Match::status() const {
+    return {
+        .wave = static_cast<std::uint16_t>(waves_ ? waves_->wave() : 0),
+        .gameOver = static_cast<std::uint8_t>(state_ == MatchState::Lost ? 1 : 0),
+    };
+}
+
+bool Match::takeStatusChanged() noexcept {
+    return std::exchange(statusChanged_, false);
+}
+
+}
