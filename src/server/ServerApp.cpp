@@ -33,6 +33,20 @@ Color randomPlayerColor() {
 
 constexpr float TILE = static_cast<float>(shared::Renderer::TILE);
 
+constexpr int SPAWN_ATTEMPTS = 100;
+
+std::optional<Vector2> randomFloorPoint(const shared::WorldMap& map) {
+    const int maxX = static_cast<int>(static_cast<float>(map.width()) * TILE) - 1;
+    const int maxY = static_cast<int>(static_cast<float>(map.height()) * TILE) - 1;
+    for (int i = 0; i < SPAWN_ATTEMPTS; ++i) {
+        const Vector2 p = randomPoint(0, maxX, 0, maxY);
+        if (!map.solid(static_cast<int>(p.x / TILE), static_cast<int>(p.y / TILE))) {
+            return p;
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 ServerApp::ServerApp(uint16_t port, size_t peerCount)
@@ -45,6 +59,15 @@ bool ServerApp::onStartUp() {
               << " (up to " << peerCount_ << " peers).\n";
 
     renderer_.loadAtlas();
+    
+    const auto& map = world_.worldMap();
+
+    const auto hostPos = randomFloorPoint(map);
+    if (!hostPos) {
+        std::cerr << "No floor tile found for the host" << std::endl;
+        return false;
+    }
+
     try {
         renderer_.loadSprites("assets/animations.json");
     } catch (...) {
@@ -64,6 +87,48 @@ bool ServerApp::onStartUp() {
 
     world_.possess<shared::KeyboardController>(host);
     hostPawn_ = host.id();
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<int> dist(0, 1);
+    for (int i = 0; i < NPC_COUNT; ++i) {
+        const auto spot = randomFloorPoint(map);
+        if (!spot) {
+            continue;
+        }
+        const Vector2 home = *spot;
+        int bit = dist(gen);
+        std::optional<shared::SpriteKind> sprite;
+        if (bit == 0) {
+            sprite = shared::parseSpriteKind("zombieMichael");
+        } else {
+            sprite = shared::parseSpriteKind("walkyZombie");
+        }
+        auto& npc = world_.spawn<shared::NPC>(shared::Body{.pos = home},
+                                              shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}, .sprite = sprite.has_value() ? sprite.value() : shared::SpriteKind::NONE});
+        world_.possess<ZombieController>(npc, home, NPC_LEASH, 120.0f);
+    }
+    return true;
+}
+
+bool ServerApp::startGame(const std::string& hostName) {
+    const auto& map = world_.worldMap();
+    const auto hostPos = randomFloorPoint(map);
+    if (!hostPos) {
+        std::cerr << "No floor tile found for the host" << std::endl;
+        return false;
+    }
+
+    auto& host = world_.spawn<shared::Player>(shared::Body{.pos = *hostPos},
+                                              shared::Appearance{.color = randomPlayerColor()},
+                                              hostName);
+
+    auto& [cam, camCtrl] = world_.camera();
+    camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE, static_cast<float>(map.height()) * TILE};
+    camCtrl.snapTo(cam, host.body().pos);
+
+    world_.possess<shared::KeyboardController>(host);
+    hostPawn_ = host.id();
+    inGame_ = true;
     return true;
 }
 
@@ -95,16 +160,7 @@ void ServerApp::onShutDown() {
 
 void ServerApp::onConnect(ENetPeer* peer) {
     ++connectedPeers_;
-
-    auto& pawn = match_.spawnPlayer(world_, "n n " + std::to_string(peer->incomingPeerID + 1),
-                                    randomPlayerColor());
-    world_.possess<NetworkController>(pawn);
-    sessions_[peer] = pawn.id();
-    replicator_.join(peer, pawn.id());
-    context_.send(peer, match_.status());
-
-    std::cout << "Peer connected from " << peer->address.host << ":" << peer->address.port
-              << " as entity " << pawn.id() << " (" << connectedPeers_ << " total).\n";
+    std::cout << "New peer connected" << std::endl;
 }
 
 void ServerApp::onReceive(ENetPeer* peer, ENetPacket* packet, uint8_t /*channelID*/) {
@@ -122,6 +178,28 @@ void ServerApp::handle(ENetPeer* peer, const shared::ControlsMessage& message) {
     if (auto* controller = networkControllerOf(peer)) {
         controller->submit(message.seq, message.controls);
     }
+}
+
+void ServerApp::handle(ENetPeer* peer, const shared::JoinMessage& message) {
+    if (sessions_.contains(peer)) return;
+
+    std::string name(message.name.begin(), message.name.end());
+    std::erase_if(name, [](unsigned char c) { return c < 32 || c > 125; });
+    if (name.size() > 16) name.resize(16);
+    if (name.empty()) name = "player";
+
+    auto pos = randomFloorPoint(world_.worldMap());
+    if (!pos) {
+        std::cout << "Failed to place player: " << name << std::endl;
+        return;
+    }
+
+    auto& pawn = world_.spawn<shared::Player>(shared::Body{.pos = pos.value()},
+                                              shared::Appearance{.color = randomPlayerColor()},
+                                              std::move(name));
+    world_.possess<NetworkController>(pawn);
+    sessions_[peer] = pawn.id();
+    replicator_.join(peer, pawn.id());
 }
 
 void ServerApp::enqueueAction(ENetPeer* peer, const shared::Action& action) {
@@ -174,6 +252,17 @@ void ServerApp::onTick(uint64_t tick) {
     for (auto& a : activeAttacks_) a.timeLeft -= tickSeconds();
     std::erase_if(activeAttacks_, [](const shared::ActiveAttack& a) { return a.timeLeft <= 0.0f; });
 
+    if (!inGame_) {
+        BeginDrawing();
+        const auto action = menu_.frame();
+        EndDrawing();
+        if (action == shared::MainMenu::Result::Quit) {
+            stop();
+        } else if (action == shared::MainMenu::Result::Start && !startGame(menu_.username())) {
+            stop();
+        }
+        return;
+    }
     auto& [cam, camCtrl] = world_.camera();
     auto me = world_.entities().find<shared::Player>(hostPawn_);
     BeginDrawing();
@@ -183,10 +272,11 @@ void ServerApp::onTick(uint64_t tick) {
         renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
         renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
         EndDrawing();
+        if (leave) leaveToMenu();
         return;
     }
     camCtrl.update(cam, tickSeconds(), me->body().pos, me->body().pos - me->prevPos());
-    renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
+    const bool leave = renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
 #ifdef ENABLE_DEBUG_DRAW
     if (IsKeyPressed(KEY_Y)) showFlowField_ = !showFlowField_;
     if (showFlowField_) {
@@ -304,6 +394,17 @@ void ServerApp::onTick(uint64_t tick) {
 #endif
     renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
     EndDrawing();
+    if (leave) leaveToMenu();
+
 }
 
+void ServerApp::leaveToMenu() {
+    if (world_.entities().find(hostPawn_)) {
+        world_.despawn(hostPawn_);
+    }
+    hostPawn_ = shared::NULL_ENTITY;
+    inGame_ = false;
+    while (GetCharPressed() > 0) {}
+    menu_.setStatus("You left the game. The server is still running.");
+}
 } // namespace server

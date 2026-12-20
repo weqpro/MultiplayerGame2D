@@ -86,4 +86,14 @@ std::optional<std::pair<shared::InputSeq, shared::Intent>> World::sampleIntent(f
     return std::pair{nextSeq_++, input_.decide(ctx)};
 }
 
+void World::reset() {
+    registry_ = decltype(registry_){};
+    pawn_ = shared::NULL_ENTITY;
+    nextSeq_ = 1;
+    lastTick_.reset();
+    worldMap_ = decltype(worldMap_){};
+    activeAttacks_.clear();
+    cam_ = decltype(cam_){};
+}
+
 }

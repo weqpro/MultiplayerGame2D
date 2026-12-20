@@ -8,6 +8,8 @@
 #include <raylib.h>
 #include <thread>
 
+#include "shared/Hud.h"
+
 namespace shared {
 namespace {
 
@@ -40,11 +42,11 @@ size_t clampIdx(float v) {
 
 } // namespace
 
-void Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camera2D cam,
+bool Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camera2D cam,
                       EntityId localPawn, std::span<const ActiveAttack> attacks, int pingMs) const {
     if (!IsTextureValid(atlas_)) {
         DrawText("Failed to load textures! Try buying a new PC", 20, 20, 20, RED);
-        return;
+        return false;
     }
 
     cam.target.x = std::round(cam.target.x * cam.zoom) / cam.zoom;
@@ -68,6 +70,7 @@ void Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camer
     if (pingMs >= 0) {
         DrawText(TextFormat("Ping: %d ms", pingMs), 10, 34, 20, DARKGRAY);
     }
+    return hud::draw(entities, localPawn, MAX_HEALTH);
 }
 
 void Renderer::drawEntity(const Entity& entity, bool local) const {

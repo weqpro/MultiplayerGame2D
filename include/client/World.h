@@ -41,6 +41,7 @@ public:
     [[nodiscard]] const shared::MatchStatusMessage& matchStatus() const noexcept { return matchStatus_; }
     [[nodiscard]] bool gameOver() const noexcept { return matchStatus_.gameOver != 0; }
 
+    void reset();
 private:
     shared::EntityRegistry registry_;
     shared::EntityId pawn_{shared::NULL_ENTITY};

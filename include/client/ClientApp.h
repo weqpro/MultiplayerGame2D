@@ -7,6 +7,7 @@
 
 #include <enet/enet.h>
 
+#include "shared/MainMenu.h"
 #include "client/World.h"
 #include "shared/AppBase.h"
 #include "client/WebClientContext.h"
@@ -36,7 +37,11 @@ private:
     void onTick(uint64_t tick);
 
     void onShutDown();
+    void leaveToMenu();
 
+    void beginConnect();
+    void drawMenu();
+    shared::MainMenu menu_{"Connect", true};
     std::string hostName_;
     uint16_t port_;
     ENetPeer* peer_{nullptr};
@@ -45,6 +50,7 @@ private:
     shared::Renderer renderer_;
     bool mapReady_ = false;
     bool boundReady_ = false;
+    bool leaving_;
 };
 
 } // namespace client

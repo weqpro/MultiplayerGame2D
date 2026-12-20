@@ -10,26 +10,25 @@
 namespace shared {
 
 struct BstConfig {
-    float minSize = 8.0;
+    float minSize = 11.0f;
     int maxDepth = 5;
-    Vector2 skewRange {0.15, 0.85};
-    float earlyStopChance = 0.2f;
-    float emptyLeafChance = 0.15;
-    float margin = 2;
-    float minR = 0.32;
-    float maxR = 0.48;
-    float fillChance = 0.55;
+    Vector2 skewRange {0.25f, 0.75f}; // Wider than {0.35, 0.65} for varied room sizes
+    float earlyStopChance = 0.22f;    // Up from 0.10: mixes big caverns with small rooms
+    float emptyLeafChance = 0.10f;    // Up from 0.0: creates natural solid rock pockets
+    float margin = 2.0f;
+    float minR = 0.34f;               // Slightly smaller min so rooms have room to shift
+    float maxR = 0.45f;
+    float fillChance = 0.68f;
 };
-
 namespace bsp {
 
 inline constexpr uint16_t WALL = 0;
 inline constexpr uint16_t FLOOR = 1;
 
 struct Leaf {
-    Rectangle rect{};        // tile units
-    Vector2 center{};        // centre of rect, tile units
-    Vector2 centerTile{};    // integer tile the corridors start from; always FLOOR when hasCave
+    Rectangle rect{};
+    Vector2 center{};
+    Vector2 centerTile{};
     bool hasCave = false;
     bool touchesBorder = false;
 };
@@ -41,11 +40,10 @@ struct Layout {
 };
 
 struct Result {
-    std::vector<uint16_t> grid;  // row-major, WALL / FLOOR
+    std::vector<uint16_t> grid;
     Layout layout;
 };
 
-// Without a seed a random one is drawn and printed, so a map can be reproduced.
 [[nodiscard]] Result generate(int width, int height, const BstConfig& conf = {},
                               std::optional<uint32_t> seed = std::nullopt);
 
