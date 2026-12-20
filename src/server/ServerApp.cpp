@@ -3,20 +3,15 @@
 #include <cstddef>
 #include <iostream>
 #include <iterator>
-#include <optional>
 #include <span>
 #include <string>
 #include <raylib.h>
-#include <random>
 
 #include "server/controllers/NetworkController.h"
-#include "server/controllers/WanderController.h"
-#include "server/controllers/ZombieController.h"
 #include "shared/Messages.h"
 #include "shared/Protocol.h"
 #include "shared/Renderer.h"
 #include "shared/controllers/KeyboardController.h"
-#include "shared/entities/NPC.h"
 #include "shared/entities/Player.h"
 #include "shared/types/Appearance.h"
 
@@ -31,35 +26,12 @@ constexpr Color PLAYER_COLORS[] = {
     DARKGRAY, MAROON, ORANGE, DARKGREEN, DARKBLUE, DARKPURPLE, DARKBROWN
 };
 
-constexpr int NPC_COUNT = 0;
-
-constexpr float NPC_LEASH = 120.0f;
-
 Color randomPlayerColor() {
     const int last = static_cast<int>(std::size(PLAYER_COLORS)) - 1;
     return PLAYER_COLORS[GetRandomValue(0, last)];
 }
 
-Vector2 randomPoint(int minX, int maxX, int minY, int maxY) {
-    return {static_cast<float>(GetRandomValue(minX, maxX)), static_cast<float>(GetRandomValue(minY, maxY))};
-}
-
 constexpr float TILE = static_cast<float>(shared::Renderer::TILE);
-
-constexpr int SPAWN_ATTEMPTS = 100;
-
-// Random pixel position on a non-solid tile, or nullopt after SPAWN_ATTEMPTS misses.
-std::optional<Vector2> randomFloorPoint(const shared::WorldMap& map) {
-    const int maxX = static_cast<int>(static_cast<float>(map.width()) * TILE) - 1;
-    const int maxY = static_cast<int>(static_cast<float>(map.height()) * TILE) - 1;
-    for (int i = 0; i < SPAWN_ATTEMPTS; ++i) {
-        const Vector2 p = randomPoint(0, maxX, 0, maxY);
-        if (!map.solid(static_cast<int>(p.x / TILE), static_cast<int>(p.y / TILE))) {
-            return p;
-        }
-    }
-    return std::nullopt;
-}
 
 } // namespace
 
@@ -72,54 +44,26 @@ bool ServerApp::onStartUp() {
     std::cout << "Server listening on port " << port_
               << " (up to " << peerCount_ << " peers).\n";
 
-    world_.generateMap(50, 50);
     renderer_.loadAtlas();
-    
-    const auto& map = world_.worldMap();
-
-    const auto hostPos = randomFloorPoint(map);
-    if (!hostPos) {
-        std::cerr << "No floor tile found for the host" << std::endl;
-        return false;
-    }
-
-    auto& host = world_.spawn<shared::Player>(shared::Body{.pos = *hostPos},
-                                              shared::Appearance{.color = randomPlayerColor()},
-                                              "host");
-    std::cout << "Map generated" << std::endl;
     try {
         renderer_.loadSprites("assets/animations.json");
     } catch (...) {
         std::cerr << "Failed to load sprites" << std::endl;
     }
 
+    if (!match_.start(world_)) {
+        return false;
+    }
+    std::cout << "Map generated" << std::endl;
+
+    auto& host = match_.spawnPlayer(world_, "host", randomPlayerColor());
+    const auto& map = world_.worldMap();
     auto& [cam, camCtrl] = world_.camera();
     camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE, static_cast<float>(map.height()) * TILE};
     camCtrl.snapTo(cam, host.body().pos);
 
     world_.possess<shared::KeyboardController>(host);
     hostPawn_ = host.id();
-
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<int> dist(0, 1);
-    for (int i = 0; i < NPC_COUNT; ++i) {
-        const auto spot = randomFloorPoint(map);
-        if (!spot) {
-            continue;
-        }
-        const Vector2 home = *spot;
-        int bit = dist(gen);
-        std::optional<shared::SpriteKind> sprite;
-        if (bit == 0) {
-            sprite = shared::parseSpriteKind("zombieMichael");
-        } else {
-            sprite = shared::parseSpriteKind("walkyZombie");
-        }
-        auto& npc = world_.spawn<shared::NPC>(shared::Body{.pos = home},
-                                              shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}, .sprite = sprite.has_value() ? sprite.value() : shared::SpriteKind::NONE});
-        world_.possess<ZombieController>(npc, home, NPC_LEASH, 120.0f);
-    }
     return true;
 }
 
@@ -152,12 +96,12 @@ void ServerApp::onShutDown() {
 void ServerApp::onConnect(ENetPeer* peer) {
     ++connectedPeers_;
 
-    auto& pawn = world_.spawn<shared::Player>(shared::Body{.pos = randomPoint(100, 200, 100, 200)},
-                                              shared::Appearance{.color = randomPlayerColor()},
-                                              "n n " + std::to_string(peer->incomingPeerID + 1));
+    auto& pawn = match_.spawnPlayer(world_, "n n " + std::to_string(peer->incomingPeerID + 1),
+                                    randomPlayerColor());
     world_.possess<NetworkController>(pawn);
     sessions_[peer] = pawn.id();
     replicator_.join(peer, pawn.id());
+    context_.send(peer, match_.status());
 
     std::cout << "Peer connected from " << peer->address.host << ":" << peer->address.port
               << " as entity " << pawn.id() << " (" << connectedPeers_ << " total).\n";
@@ -214,7 +158,13 @@ void ServerApp::onTick(uint64_t tick) {
     if (WindowShouldClose()) {
         stop();
     }
-    world_.update(tickSeconds());
+    if (!frozen_) {
+        world_.update(tickSeconds());
+        frozen_ = match_.update(world_, tickSeconds()) == MatchState::Lost;
+    }
+    if (match_.takeStatusChanged()) {
+        context_.broadcast(match_.status());
+    }
 
     auto attacks = world_.pendingActiveAttacks();
     activeAttacks_.insert(activeAttacks_.end(), attacks.begin(), attacks.end());
@@ -228,8 +178,10 @@ void ServerApp::onTick(uint64_t tick) {
     auto me = world_.entities().find<shared::Player>(hostPawn_);
     BeginDrawing();
     ClearBackground(RAYWHITE);
+    const auto status = match_.status();
     if (!me) {
         renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
+        renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
         EndDrawing();
         return;
     }
@@ -256,6 +208,17 @@ void ServerApp::onTick(uint64_t tick) {
                     unsigned char alpha = static_cast<unsigned char>(std::min(180, int(n) * 45));
                     DrawRectangle(x * T, y * T, T, T, {230, 41, 55, alpha});
                 }
+            }
+        }
+        {
+            auto drawZone = [T](const SpawnZone& zone, Color color) {
+                for (const Tile& t : zone.candidates()) {
+                    DrawRectangleLines(t.x * T + 1, t.y * T + 1, T - 2, T - 2, color);
+                }
+            };
+            if (match_.playerZone()) drawZone(*match_.playerZone(), GREEN);
+            if (match_.waves()) {
+                for (const SpawnZone& zone : match_.waves()->spawnerZones()) drawZone(zone, RED);
             }
         }
         const auto* field = world_.flowFields().fieldFor(hostPawn_);
@@ -339,6 +302,7 @@ void ServerApp::onTick(uint64_t tick) {
         EndMode2D();
     }
 #endif
+    renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
     EndDrawing();
 }
 

@@ -51,7 +51,7 @@ void ClientApp::onTick(uint64_t /*tick*/) {
     if (WindowShouldClose()) {
         stop();
     }
-    if (peer_ && peer_->state == ENET_PEER_STATE_CONNECTED) {
+    if (peer_ && peer_->state == ENET_PEER_STATE_CONNECTED && !world_.gameOver()) {
         if (const auto sample = world_.sampleIntent(tickSeconds())) {
             const auto& [seq, intent] = *sample;
             context_.send(peer_, shared::ControlsMessage{.seq = seq, .controls = intent.controls});
@@ -83,11 +83,13 @@ void ClientApp::onTick(uint64_t /*tick*/) {
     ClearBackground(RAYWHITE);
     if (!me) {
         renderer_.render(world_.entities(), world_.worldMap(), cam, world_.pawn(), world_.activeAttacks(), pingMs);
+        renderer_.drawMatchStatus(world_.matchStatus().wave, world_.gameOver());
         EndDrawing();
         return;
     }
     camCtrl.update(cam, tickSeconds(), me->body().pos, me->body().pos - me->prevPos());
     renderer_.render(world_.entities(), world_.worldMap(), cam, world_.pawn(), world_.activeAttacks(), pingMs);
+    renderer_.drawMatchStatus(world_.matchStatus().wave, world_.gameOver());
     EndDrawing();
 }
 

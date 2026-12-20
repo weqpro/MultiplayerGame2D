@@ -23,24 +23,34 @@ shared::Intent ZombieController::decide(const shared::WorldView& ctx) {
     if (target && Vector2DistanceSqr(target->body().pos, selfPos) > playerDistanceSqr_) {
         target = nullptr;
     }
-
     if (!target) {
         targetId_ = tryFindPlayer(ctx);
-        if (!targetId_) return WanderController::decide(ctx);
-        target = ctx.world.find(*targetId_);
+        target = targetId_ ? ctx.world.find(*targetId_) : nullptr;
     }
+    if (!target && goal_ != shared::NULL_ENTITY) {
+        target = ctx.world.find(goal_);
+    }
+    if (!target) {
+        return WanderController::decide(ctx);
+    }
+    return moveAndAttack(ctx, *target);
+}
+
+shared::Intent ZombieController::moveAndAttack(const shared::WorldView& ctx, const shared::Entity& target) const {
+    const Vector2 selfPos = ctx.self.body().pos;
 
     Vector2 dir = {0, 0};
     if (ctx.flowFields) {
-        dir = ctx.flowFields->getDirection(*targetId_, selfPos);
+        dir = ctx.flowFields->getDirection(target.id(), selfPos);
     }
     if (dir.x == 0.0f && dir.y == 0.0f) {
-        dir = Vector2Normalize(Vector2Subtract(target->body().pos, selfPos));
+        dir = Vector2Normalize(Vector2Subtract(target.body().pos, selfPos));
     }
 
     shared::Intent intent{.controls = {.move = dir}};
-    if (ctx.self.canAttack() && ctx.self.inReach(*target)) {
-        intent.actions.push_back(shared::MeleeAction{.dir = dir});
+    if (ctx.self.canAttack() && ctx.self.inReach(target)) {
+        const Vector2 toTarget = Vector2Normalize(Vector2Subtract(target.body().pos, selfPos));
+        intent.actions.push_back(shared::MeleeAction{.dir = toTarget});
     }
     return intent;
 }

@@ -25,6 +25,9 @@ public:
     [[nodiscard]] const Body& body() const noexcept { return body_; }
     void setBody(const Body& body) noexcept { body_ = body; }
 
+    [[nodiscard]] HealthPoint maxHealth() const noexcept { return maxHealth_; }
+    void setMaxHealth(HealthPoint maxHealth) noexcept { maxHealth_ = maxHealth; }
+
     [[nodiscard]] const Appearance& appearance() const noexcept { return look_; }
     [[nodiscard]] virtual std::string_view label() const noexcept { return {}; }
 
@@ -36,12 +39,14 @@ public:
 
     const AnimationState& animationState() const { return animationState_; }
 protected:
-    Entity(EntityId id, const Body& body, const Appearance& look) : id_{id}, body_{body}, look_{look} {}
+    Entity(EntityId id, const Body& body, const Appearance& look)
+        : id_{id}, body_{body}, look_{look}, maxHealth_{body.health} {}
 
 private:
     EntityId id_;
     Body body_;
     Appearance look_;
+    HealthPoint maxHealth_;
     float animationTime_  = 0.0f;
     AnimationState animationState_ = AnimationState::IDLE;
 };

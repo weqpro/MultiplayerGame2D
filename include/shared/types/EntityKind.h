@@ -8,6 +8,8 @@ namespace shared {
 enum class EntityKind : std::uint8_t {
     PLAYER,
     NPC,
+    PLAYER_BASE,
+    ZOMBIE_SPAWNER,
     COUNT
 };
 

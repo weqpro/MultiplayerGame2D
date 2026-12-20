@@ -68,6 +68,10 @@ void World::apply(const shared::AttackEventMessage& message) {
     }
 }
 
+void World::apply(const shared::MatchStatusMessage& message) {
+    matchStatus_ = message;
+}
+
 void World::tickVisuals(float dt) {
     for (auto& a : activeAttacks_) a.timeLeft -= dt;
     std::erase_if(activeAttacks_, [](const shared::ActiveAttack& a) { return a.timeLeft <= 0.0f; });
