@@ -60,6 +60,7 @@ bool Match::start(World& world, std::optional<uint32_t> seed) {
     playerZone_.emplace(world.worldMap(), layout.base, settings_.playerSpawnRadius, rng_);
     waves_.emplace(settings_, std::move(spawnerZones), base_, static_cast<uint32_t>(rng_()));
     state_ = MatchState::Running;
+    gameOver_ = shared::GameOver::NONE;
     statusChanged_ = true;
     return true;
 }
@@ -93,24 +94,40 @@ MatchState Match::update(World& world, float dt) {
         if (waves_->takeWaveChanged()) {
             statusChanged_ = true;
         }
+        if (waves_->takeWaveCleared()) {
+            world.healPlayers();
+            waveCleared_ = true;
+        }
     }
     if (world.entities().find(base_) == nullptr) {
-        state_ = MatchState::Lost;
-        statusChanged_ = true;
-        std::cout << "The base was destroyed on wave " << (waves_ ? waves_->wave() : 0) << ". Game over." << std::endl;
+        lose(shared::GameOver::BASE_DESTROYED);
     }
     return state_;
+}
+
+void Match::lose(shared::GameOver reason) {
+    if (state_ == MatchState::Lost) return;
+    state_ = MatchState::Lost;
+    gameOver_ = reason;
+    statusChanged_ = true;
+    const char* why = reason == shared::GameOver::BASE_DESTROYED ? "The base was destroyed" : "Every player died";
+    std::cout << why << " on wave " << (waves_ ? waves_->wave() : 0) << ". Game over." << std::endl;
 }
 
 shared::MatchStatusMessage Match::status() const {
     return {
         .wave = static_cast<std::uint16_t>(waves_ ? waves_->wave() : 0),
-        .gameOver = static_cast<std::uint8_t>(state_ == MatchState::Lost ? 1 : 0),
+        .gameOver = gameOver_,
+        .nextWaveIn = waves_ ? waves_->nextWaveIn() : 0.0f,
     };
 }
 
 bool Match::takeStatusChanged() noexcept {
     return std::exchange(statusChanged_, false);
+}
+
+bool Match::takeWaveCleared() noexcept {
+    return std::exchange(waveCleared_, false);
 }
 
 }

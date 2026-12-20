@@ -19,9 +19,8 @@ struct WaveSettings {
     float minCooldown = 0.5f;
 
     float spawnInterval = 0.4f;
-    float firstWaveDelay = 5.0f;
-    float breakBetweenWaves = 10.0f;
-    float maxWaveDuration = 120.0f;
+    float firstWaveDelay = 20.0f;
+    float breakBetweenWaves = 20.0f;
 };
 
 struct MatchSettings {

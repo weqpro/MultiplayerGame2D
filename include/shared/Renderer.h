@@ -3,6 +3,7 @@
 
 #include <span>
 
+#include "shared/Protocol.h"
 #include "shared/SpriteLibrary.h"
 #include "shared/WorldMap.h"
 #include "shared/entities/EntityRegistry.h"
@@ -16,13 +17,18 @@ namespace shared {
 class Renderer {
 public:
     static constexpr size_t TILE = 16;
+    // Returns true when the Leave button was clicked.
     bool render(const EntityRegistry& entities, const WorldMap& map, Camera2D camera,
+                const MatchStatusMessage& status,
                 EntityId localPawn = NULL_ENTITY,
                 std::span<const ActiveAttack> attacks = {},
                 int pingMs = -1);
     void renderMap(const WorldMap& map, const Rectangle& view) const;
     void loadAtlas(const std::filesystem::path& texturePath = "assets/blocks.png");
-    [[nodiscard]] bool drawMatchStatus(int wave, bool gameOver) const;
+    // Returns true when "Back to main menu" was clicked.
+    [[nodiscard]] bool drawGameOver(const MatchStatusMessage& status) const;
+    // Returns -1 or +1 when the spectated player should switch, 0 otherwise.
+    [[nodiscard]] int drawSpectating(std::string_view name) const;
     void loadSprites(const std::string& path) { sprites_.load(path); }
 private:
     SpriteLibrary sprites_;

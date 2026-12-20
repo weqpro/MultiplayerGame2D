@@ -6,6 +6,7 @@
 
 #include "shared/entities/Entity.h"
 #include "shared/entities/NPC.h"
+#include "shared/entities/Player.h"
 #include "shared/Renderer.h"
 
 namespace server {
@@ -23,6 +24,14 @@ void World::despawn(shared::EntityId id) {
 
 void World::release(shared::EntityId pawn) {
     possessions_.erase(pawn);
+}
+
+void World::healPlayers() {
+    for (const shared::Player& player : registry_.all<shared::Player>()) {
+        shared::Body body = player.body();
+        body.health = player.maxHealth();
+        registry_.find(player.id())->setBody(body);
+    }
 }
 
 void World::update(float dt) {

@@ -63,6 +63,7 @@ add_library(GameShared STATIC
   src/server/CollisionQuery.cpp
   src/shared/Bst.cpp
   src/shared/MainMenu.cpp
+  src/shared/Spectator.cpp
   src/shared/lighting/LightMap.cpp
   src/shared/lighting/LightOverlay.cpp
 )

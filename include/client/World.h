@@ -40,7 +40,7 @@ public:
     [[nodiscard]] const CameraWrapper& camera() const noexcept { return cam_; }
     [[nodiscard]] const std::vector<shared::ActiveAttack>& activeAttacks() const noexcept { return activeAttacks_; }
     [[nodiscard]] const shared::MatchStatusMessage& matchStatus() const noexcept { return matchStatus_; }
-    [[nodiscard]] bool gameOver() const noexcept { return matchStatus_.gameOver != 0; }
+    [[nodiscard]] bool gameOver() const noexcept { return matchStatus_.gameOver != shared::GameOver::NONE; }
 
     void reset();
 private:

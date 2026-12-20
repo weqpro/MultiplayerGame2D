@@ -117,19 +117,21 @@ void ClientApp::onTick(uint64_t /*tick*/) {
     }
     const int pingMs = (peer_ && peer_->state == ENET_PEER_STATE_CONNECTED)
                        ? static_cast<int>(peer_->roundTripTime) : -1;
-    auto me = world_.entities().find<shared::Player>(world_.pawn());
+    const auto& entities = world_.entities();
+    const auto* me = entities.find<shared::Player>(world_.pawn());
+    const auto* followed = me ? me : spectator_.follow(entities, world_.pawn(), cam.target);
+    if (followed) {
+        camCtrl.update(cam, tickSeconds(), followed->body().pos, followed->body().pos - followed->prevPos());
+    }
+
     BeginDrawing();
     ClearBackground(RAYWHITE);
-    if (!me) {
-        auto leave = renderer_.render(world_.entities(), world_.worldMap(), cam, world_.pawn(), world_.activeAttacks(), pingMs);
-        const bool toMenu = renderer_.drawMatchStatus(world_.matchStatus().wave, world_.gameOver());
-        EndDrawing();
-        if (leave || toMenu) leaveToMenu();
-        return;
+    const bool leave = renderer_.render(entities, world_.worldMap(), cam, world_.matchStatus(), world_.pawn(),
+                                        world_.activeAttacks(), pingMs);
+    if (!me && followed && !world_.gameOver()) {
+        spectator_.step(entities, world_.pawn(), renderer_.drawSpectating(followed->username()));
     }
-    camCtrl.update(cam, tickSeconds(), me->body().pos, me->body().pos - me->prevPos());
-    const bool leave = renderer_.render(world_.entities(), world_.worldMap(), cam, world_.pawn(), world_.activeAttacks(), pingMs);
-    const bool toMenu = renderer_.drawMatchStatus(world_.matchStatus().wave, world_.gameOver());
+    const bool toMenu = world_.gameOver() && renderer_.drawGameOver(world_.matchStatus());
     EndDrawing();
     if (leave || toMenu) leaveToMenu();
 }
@@ -150,6 +152,7 @@ void ClientApp::leaveToMenu() {
     leaving_ = false;
 
     world_.reset();
+    spectator_.reset();
     mapReady_ = false;
     boundReady_ = false;
     while (GetCharPressed() > 0) {}
@@ -184,6 +187,7 @@ void ClientApp::onReceive(ENetPeer* /*peer*/, ENetPacket* packet, uint8_t /*chan
         if constexpr (std::is_same_v<M, shared::MapMessage>) {
             mapReady_ = true;
         } else if constexpr (std::is_same_v<M, shared::MatchResetMessage>) {
+            spectator_.reset();
             mapReady_ = false;
             boundReady_ = false;
         }

@@ -20,6 +20,7 @@
 #include "server/World.h"
 #include "server/match/Match.h"
 #include "shared/MainMenu.h"
+#include "shared/Spectator.h"
 
 namespace server {
 
@@ -57,7 +58,10 @@ private:
 
     [[nodiscard]] NetworkController* networkControllerOf(ENetPeer* peer);
 
-    void spawnClient(ENetPeer* peer, std::string name);
+    void spawnClient(ENetPeer* peer, std::string name, shared::SpriteKind sprite);
+    void spawnHost();
+    void respawnDeadPlayers();
+    [[nodiscard]] bool everyoneDead() const;
     void spawnAmbientZombies();
     bool restartMatch();
 
@@ -75,14 +79,18 @@ private:
     bool frozen_{false};
     Replicator replicator_{context_};
     shared::Renderer renderer_;
+    shared::Spectator spectator_;
 
     struct Session {
         shared::EntityId pawn;
         std::string name;
+        shared::SpriteKind sprite;
     };
 
     std::unordered_map<ENetPeer*, Session> sessions_;
     shared::EntityId hostPawn_{shared::NULL_ENTITY};
+    std::string hostName_;
+    shared::SpriteKind hostSprite_{};
     std::vector<shared::ActiveAttack> activeAttacks_;
 #ifdef ENABLE_DEBUG_DRAW
     bool showFlowField_ = false;

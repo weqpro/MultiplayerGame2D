@@ -1,5 +1,6 @@
 #include "client/World.h"
 
+#include <algorithm>
 #include <iostream>
 #include <utility>
 
@@ -73,6 +74,7 @@ void World::apply(const shared::MatchStatusMessage& message) {
 }
 
 void World::tickVisuals(float dt) {
+    matchStatus_.nextWaveIn = std::max(0.0f, matchStatus_.nextWaveIn - dt);
     for (auto& a : activeAttacks_) a.timeLeft -= dt;
     std::erase_if(activeAttacks_, [](const shared::ActiveAttack& a) { return a.timeLeft <= 0.0f; });
 }

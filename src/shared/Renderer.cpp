@@ -19,7 +19,6 @@ constexpr int LABEL_FONT_SIZE = 10;
 constexpr float LABEL_GAP = 2.0f;
 
 constexpr float LOCAL_RING_GAP = 3.0f;
-constexpr float MAX_HEALTH = 100.0f;
 
 constexpr float HP_BAR_WIDTH  = 24.0f;
 constexpr float HP_BAR_HEIGHT = 3.0f;
@@ -45,7 +44,7 @@ size_t clampIdx(float v) {
 } // namespace
 
 bool Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camera2D cam,
-                      EntityId localPawn, std::span<const ActiveAttack> attacks, int pingMs) {
+                      const MatchStatusMessage& status, EntityId localPawn, std::span<const ActiveAttack> attacks, int pingMs) {
     if (!IsTextureValid(atlas_)) {
         DrawText("Failed to load textures! Try buying a new PC", 20, 20, 20, RED);
         return false;
@@ -74,11 +73,7 @@ bool Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camer
     }
     EndMode2D();
 
-    DrawFPS(10, 10);
-    if (pingMs >= 0) {
-        DrawText(TextFormat("Ping: %d ms", pingMs), 10, 34, 20, DARKGRAY);
-    }
-    return draw(entities, localPawn, MAX_HEALTH);
+    return draw(entities, localPawn, status, pingMs);
 }
 
 void Renderer::drawEntityBody(const Entity& entity) const {
@@ -138,15 +133,11 @@ void Renderer::drawEntityOverlay(const Entity& entity) const {
     }
 }
 
-bool Renderer::drawMatchStatus(int wave, bool gameOver) const {
-    constexpr int HUD_FONT = 20;
-    const char* waveText = wave > 0 ? TextFormat("Wave %d", wave) : "Get ready";
-    const int waveWidth = MeasureText(waveText, HUD_FONT);
-    DrawText(waveText, GetScreenWidth() - waveWidth - 10, 10, HUD_FONT, DARKGRAY);
+int Renderer::drawSpectating(std::string_view name) const {
+    return shared::drawSpectating(name);
+}
 
-    if (!gameOver) {
-        return false;
-    }
+bool Renderer::drawGameOver(const MatchStatusMessage& status) const {
     constexpr int BANNER_FONT = 48;
     constexpr int SUB_FONT = 20;
     constexpr int BUTTON_FONT = 24;
@@ -154,7 +145,9 @@ bool Renderer::drawMatchStatus(int wave, bool gameOver) const {
     constexpr float BUTTON_H = 50.0f;
     DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Color{0, 0, 0, 140});
     const char* title = "GAME OVER";
-    const char* subtitle = TextFormat("The base fell on wave %d", wave);
+    const char* subtitle = status.gameOver == GameOver::ALL_PLAYERS_DEAD
+                               ? TextFormat("Everyone died on wave %d", status.wave)
+                               : TextFormat("The base fell on wave %d", status.wave);
     const int cx = GetScreenWidth() / 2;
     const int cy = GetScreenHeight() / 2;
     DrawText(title, cx - MeasureText(title, BANNER_FONT) / 2, cy - BANNER_FONT, BANNER_FONT, RED);

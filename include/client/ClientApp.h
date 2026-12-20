@@ -12,6 +12,7 @@
 #include "shared/AppBase.h"
 #include "client/WebClientContext.h"
 #include "shared/Renderer.h"
+#include "shared/Spectator.h"
 
 namespace client {
 
@@ -48,6 +49,7 @@ private:
 
     World world_;
     shared::Renderer renderer_;
+    shared::Spectator spectator_;
     bool mapReady_ = false;
     bool boundReady_ = false;
     bool leaving_;

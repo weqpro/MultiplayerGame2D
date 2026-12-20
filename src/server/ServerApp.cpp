@@ -116,7 +116,7 @@ bool ServerApp::restartMatch() {
     auto sessions = std::exchange(sessions_, {});
     for (auto& [peer, session] : sessions) {
         replicator_.leave(peer);
-        spawnClient(peer, std::move(session.name));
+        spawnClient(peer, std::move(session.name), session.sprite);
     }
     return true;
 }
@@ -129,16 +129,34 @@ bool ServerApp::startGame(const std::string& hostName) {
         return false;
     }
 
-    auto& host = match_.spawnPlayer(world_, hostName, randomPlayerSprite());
-
-    auto& [cam, camCtrl] = world_.camera();
-    camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE, static_cast<float>(map.height()) * TILE};
-    camCtrl.snapTo(cam, host.body().pos);
-
-    world_.possess<shared::KeyboardController>(host);
-    hostPawn_ = host.id();
+    hostName_ = hostName;
+    hostSprite_ = randomPlayerSprite();
+    world_.camera().camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE,
+                                      static_cast<float>(map.height()) * TILE};
+    spawnHost();
     inGame_ = true;
     return true;
+}
+
+void ServerApp::spawnHost() {
+    auto& host = match_.spawnPlayer(world_, hostName_, hostSprite_);
+    auto& [cam, camCtrl] = world_.camera();
+    camCtrl.snapTo(cam, host.body().pos);
+    world_.possess<shared::KeyboardController>(host);
+    hostPawn_ = host.id();
+}
+
+void ServerApp::respawnDeadPlayers() {
+    for (auto& [peer, session] : sessions_) {
+        if (world_.entities().find(session.pawn)) continue;
+        auto& pawn = match_.spawnPlayer(world_, session.name, session.sprite);
+        world_.possess<NetworkController>(pawn);
+        session.pawn = pawn.id();
+        context_.send(peer, shared::PossessMessage{.pawn = pawn.id()});
+    }
+    if (inGame_ && !world_.entities().find(hostPawn_)) {
+        spawnHost();
+    }
 }
 
 void ServerApp::onShutDown() {
@@ -197,20 +215,20 @@ void ServerApp::handle(ENetPeer* peer, const shared::JoinMessage& message) {
     if (name.size() > 16) name.resize(16);
     if (name.empty()) name = "player";
 
-    spawnClient(peer, std::move(name));
+    spawnClient(peer, std::move(name), randomPlayerSprite());
 }
 
-void ServerApp::spawnClient(ENetPeer* peer, std::string name) {
+void ServerApp::spawnClient(ENetPeer* peer, std::string name, shared::SpriteKind sprite) {
     auto pos = randomFloorPoint(world_.worldMap());
     if (!pos) {
         std::cout << "Failed to place player: " << name << std::endl;
         return;
     }
 
-    auto& pawn = match_.spawnPlayer(world_, name, randomPlayerSprite());
+    auto& pawn = match_.spawnPlayer(world_, name, sprite);
 
     world_.possess<NetworkController>(pawn);
-    sessions_[peer] = Session{pawn.id(), std::move(name)};
+    sessions_[peer] = Session{pawn.id(), std::move(name), sprite};
     replicator_.join(peer, pawn.id());
     context_.send(peer, match_.status());
 }
@@ -251,7 +269,14 @@ void ServerApp::onTick(uint64_t tick) {
     }
     if (!frozen_) {
         world_.update(tickSeconds());
-        frozen_ = match_.update(world_, tickSeconds()) == MatchState::Lost;
+        (void)match_.update(world_, tickSeconds());
+        if (match_.takeWaveCleared()) {
+            respawnDeadPlayers();
+        }
+        if (everyoneDead()) {
+            match_.lose(shared::GameOver::ALL_PLAYERS_DEAD);
+        }
+        frozen_ = match_.state() == MatchState::Lost;
     }
     if (match_.takeStatusChanged()) {
         context_.broadcast(match_.status());
@@ -280,19 +305,18 @@ void ServerApp::onTick(uint64_t tick) {
         return;
     }
     auto& [cam, camCtrl] = world_.camera();
-    auto me = world_.entities().find<shared::Player>(hostPawn_);
+    const auto& entities = world_.entities();
+    const auto* me = entities.find<shared::Player>(hostPawn_);
+    const auto* followed = me ? me : spectator_.follow(entities, hostPawn_, cam.target);
+    if (followed) {
+        camCtrl.update(cam, tickSeconds(), followed->body().pos, followed->body().pos - followed->prevPos());
+    }
+    const auto status = match_.status();
+    const bool gameOver = status.gameOver != shared::GameOver::NONE;
+
     BeginDrawing();
     ClearBackground(RAYWHITE);
-    const auto status = match_.status();
-    if (!me) {
-        const bool leave = renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
-        const bool toMenu = renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
-        EndDrawing();
-        if (leave || toMenu) leaveToMenu();
-        return;
-    }
-    camCtrl.update(cam, tickSeconds(), me->body().pos, me->body().pos - me->prevPos());
-    const bool leave = renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
+    const bool leave = renderer_.render(entities, world_.worldMap(), cam, status, hostPawn_, activeAttacks_);
 #ifdef ENABLE_DEBUG_DRAW
     if (IsKeyPressed(KEY_Y)) showFlowField_ = !showFlowField_;
     if (showFlowField_) {
@@ -408,10 +432,23 @@ void ServerApp::onTick(uint64_t tick) {
         EndMode2D();
     }
 #endif
-    const bool toMenu = renderer_.drawMatchStatus(status.wave, status.gameOver != 0);
+    if (!me && followed && !gameOver) {
+        spectator_.step(entities, hostPawn_, renderer_.drawSpectating(followed->username()));
+    }
+    const bool toMenu = gameOver && renderer_.drawGameOver(status);
     EndDrawing();
     if (leave || toMenu) leaveToMenu();
+}
 
+bool ServerApp::everyoneDead() const {
+    const auto alive = [this](shared::EntityId pawn) { return world_.entities().find(pawn) != nullptr; };
+    bool anyone = inGame_;
+    if (inGame_ && alive(hostPawn_)) return false;
+    for (const auto& [peer, session] : sessions_) {
+        anyone = true;
+        if (alive(session.pawn)) return false;
+    }
+    return anyone;
 }
 
 void ServerApp::leaveToMenu() {
@@ -420,6 +457,7 @@ void ServerApp::leaveToMenu() {
     }
     hostPawn_ = shared::NULL_ENTITY;
     inGame_ = false;
+    spectator_.reset();
     while (GetCharPressed() > 0) {}
     if (match_.state() == MatchState::Lost) {
         menu_.setStatus("Game over. Press Start to create a new game.");

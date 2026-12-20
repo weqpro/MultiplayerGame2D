@@ -32,6 +32,10 @@ bool WaveManager::takeWaveChanged() noexcept {
     return std::exchange(waveChanged_, false);
 }
 
+bool WaveManager::takeWaveCleared() noexcept {
+    return std::exchange(waveCleared_, false);
+}
+
 void WaveManager::update(World& world, float dt) {
     forgetDead(world);
 
@@ -44,7 +48,6 @@ void WaveManager::update(World& world, float dt) {
             break;
 
         case Phase::Spawning:
-            waveTimer_ -= dt;
             spawnTimer_ -= dt;
             if (spawnTimer_ <= 0.0f && aliveZombies() < settings_.maxAliveZombies) {
                 spawnTimer_ = settings_.waves.spawnInterval;
@@ -55,16 +58,14 @@ void WaveManager::update(World& world, float dt) {
             if (toSpawn_ <= 0) {
                 phase_ = Phase::Fighting;
             }
-            if (waveTimer_ <= 0.0f) {
-                phase_ = Phase::Fighting;
-            }
             break;
 
         case Phase::Fighting:
-            waveTimer_ -= dt;
-            if (alive_.empty() || waveTimer_ <= 0.0f) {
+            if (alive_.empty()) {
                 phase_ = Phase::Break;
                 phaseTimer_ = settings_.waves.breakBetweenWaves;
+                waveCleared_ = true;
+                waveChanged_ = true;
             }
             break;
     }
@@ -73,7 +74,6 @@ void WaveManager::update(World& world, float dt) {
 void WaveManager::startWave() {
     ++wave_;
     toSpawn_ = sizeOfWave(wave_);
-    waveTimer_ = settings_.waves.maxWaveDuration;
     spawnTimer_ = 0.0f;
     phase_ = Phase::Spawning;
     waveChanged_ = true;

@@ -31,10 +31,13 @@ public:
     shared::Player& spawnPlayer(World& world, std::string name, shared::SpriteKind sprite);
 
     MatchState update(World& world, float dt);
+    void lose(shared::GameOver reason);
 
     [[nodiscard]] MatchState state() const noexcept { return state_; }
     [[nodiscard]] shared::MatchStatusMessage status() const;
     [[nodiscard]] bool takeStatusChanged() noexcept;
+    // True once after each cleared wave, once the surviving players are healed.
+    [[nodiscard]] bool takeWaveCleared() noexcept;
 
     [[nodiscard]] const MatchSettings& settings() const noexcept { return settings_; }
     [[nodiscard]] const std::optional<SpawnZone>& playerZone() const noexcept { return playerZone_; }
@@ -47,7 +50,9 @@ private:
     std::optional<SpawnZone> playerZone_;
     std::optional<WaveManager> waves_;
     MatchState state_ = MatchState::Running;
+    shared::GameOver gameOver_ = shared::GameOver::NONE;
     bool statusChanged_ = false;
+    bool waveCleared_ = false;
 };
 
 }
