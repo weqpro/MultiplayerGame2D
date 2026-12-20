@@ -107,14 +107,6 @@ void Renderer::drawEntity(const Entity& entity, bool local) const {
         DrawRectangleRec(rect, look.color);
     }
 
-    if (local) {
-        const Rectangle ring = {
-            rect.x - LOCAL_RING_GAP, rect.y - LOCAL_RING_GAP,
-            rect.width + LOCAL_RING_GAP * 2, rect.height + LOCAL_RING_GAP * 2
-        };
-        DrawRectangleLinesEx(ring, 1.0f, look.color);
-    }
-
     const bool showHpBar = (entity.kind() == EntityKind::PLAYER) ||
                            (entity.kind() == EntityKind::PLAYER_BASE) ||
                            (entity.body().health < entity.maxHealth());

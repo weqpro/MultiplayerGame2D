@@ -27,13 +27,10 @@ constexpr int SHUTDOWN_DRAIN_STEPS = 20;
 constexpr std::size_t NPC_COUNT = 5;
 constexpr std::size_t NPC_LEASH = 120.0f;
 
-constexpr Color PLAYER_COLORS[] = {
-    DARKGRAY, MAROON, ORANGE, DARKGREEN, DARKBLUE, DARKPURPLE, DARKBROWN
-};
-
-Color randomPlayerColor() {
-    const int last = static_cast<int>(std::size(PLAYER_COLORS)) - 1;
-    return PLAYER_COLORS[GetRandomValue(0, last)];
+shared::SpriteKind randomPlayerSprite() {
+    constexpr int first = static_cast<int>(shared::SpriteKind::BARBARIAN);
+    constexpr int last = static_cast<int>(shared::SpriteKind::ROGUE);
+    return static_cast<shared::SpriteKind>(GetRandomValue(first, last));
 }
 
 Vector2 randomPoint(int minX, int maxX, int minY, int maxY) {
@@ -111,7 +108,7 @@ bool ServerApp::startGame(const std::string& hostName) {
     }
 
     auto& host = world_.spawn<shared::Player>(shared::Body{.pos = *hostPos},
-                                              shared::Appearance{.color = randomPlayerColor()},
+                                              shared::Appearance{.sprite = randomPlayerSprite()},
                                               hostName);
 
     auto& [cam, camCtrl] = world_.camera();
@@ -187,7 +184,7 @@ void ServerApp::handle(ENetPeer* peer, const shared::JoinMessage& message) {
     }
 
     auto& pawn = world_.spawn<shared::Player>(shared::Body{.pos = pos.value()},
-                                              shared::Appearance{.color = randomPlayerColor()},
+                                              shared::Appearance{.sprite = randomPlayerSprite()},
                                               std::move(name));
     world_.possess<NetworkController>(pawn);
     sessions_[peer] = pawn.id();
