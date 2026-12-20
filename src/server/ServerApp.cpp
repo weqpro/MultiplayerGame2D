@@ -28,13 +28,10 @@ constexpr int SHUTDOWN_DRAIN_STEPS = 20;
 constexpr std::size_t NPC_COUNT = 5;
 constexpr std::size_t NPC_LEASH = 120.0f;
 
-constexpr Color PLAYER_COLORS[] = {
-    DARKGRAY, MAROON, ORANGE, DARKGREEN, DARKBLUE, DARKPURPLE, DARKBROWN
-};
-
-Color randomPlayerColor() {
-    const int last = static_cast<int>(std::size(PLAYER_COLORS)) - 1;
-    return PLAYER_COLORS[GetRandomValue(0, last)];
+shared::SpriteKind randomPlayerSprite() {
+    constexpr int first = static_cast<int>(shared::SpriteKind::BARBARIAN);
+    constexpr int last = static_cast<int>(shared::SpriteKind::ROGUE);
+    return static_cast<shared::SpriteKind>(GetRandomValue(first, last));
 }
 
 Vector2 randomPoint(int minX, int maxX, int minY, int maxY) {
@@ -133,7 +130,7 @@ bool ServerApp::startGame(const std::string& hostName) {
     }
 
     auto& host = world_.spawn<shared::Player>(shared::Body{.pos = *hostPos},
-                                              shared::Appearance{.color = randomPlayerColor()},
+                                              shared::Appearance{.sprite = randomPlayerSprite()},
                                               hostName);
 
     auto& [cam, camCtrl] = world_.camera();
@@ -142,6 +139,26 @@ bool ServerApp::startGame(const std::string& hostName) {
 
     world_.possess<shared::KeyboardController>(host);
     hostPawn_ = host.id();
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<int> dist(0, 1);
+    for (int i = 0; i < NPC_COUNT; ++i) {
+        const auto spot = randomFloorPoint(map);
+        if (!spot) {
+            continue;
+        }
+        const Vector2 home = *spot;
+        int bit = dist(gen);
+        std::optional<shared::SpriteKind> sprite;
+        if (bit == 0) {
+            sprite = shared::parseSpriteKind("zombieMichael");
+        } else {
+            sprite = shared::parseSpriteKind("walkyZombie");
+        }
+        auto& npc = world_.spawn<shared::NPC>(shared::Body{.pos = home},
+                                              shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}, .sprite = sprite.has_value() ? sprite.value() : shared::SpriteKind::NONE});
+        world_.possess<ZombieController>(npc, home, NPC_LEASH, 120.0f);
+    }
     inGame_ = true;
     return true;
 }
@@ -213,8 +230,8 @@ void ServerApp::spawnClient(ENetPeer* peer, std::string name) {
     }
 
     auto& pawn = world_.spawn<shared::Player>(shared::Body{.pos = pos.value()},
-                                              shared::Appearance{.color = randomPlayerColor()},
-                                              name);
+                                              shared::Appearance{.sprite = randomPlayerSprite()},
+                                              std::move(name));
     world_.possess<NetworkController>(pawn);
     sessions_[peer] = Session{pawn.id(), std::move(name)};
     replicator_.join(peer, pawn.id());

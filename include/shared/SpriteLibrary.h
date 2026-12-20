@@ -15,13 +15,31 @@ namespace shared {
 enum class SpriteKind : uint16_t {
     NONE,
     ZOMBIE_MICHAEL,
-    PLAYER,
+    WALKY_ZOMBIE,
+    BARBARIAN,
+    ENGINEER,
+    KNIGHT,
+    MAGE,
+    MONK,
+    RANGER,
+    ROGUE,
     COUNT
 };
 
 inline constexpr size_t SPRITE_KIND_SIZE = static_cast<size_t>(SpriteKind::COUNT);
 
-inline constexpr std::array<std::string_view, SPRITE_KIND_SIZE> SPRITE_NAMES {"", "zombieMichael", "walkyZombie"};
+inline constexpr std::array<std::string_view, SPRITE_KIND_SIZE> SPRITE_NAMES {
+    "",
+    "zombieMichael",
+    "walkyZombie",
+    "barbarian",
+    "engineer",
+    "knight",
+    "mage",
+    "monk",
+    "ranger",
+    "rogue",
+};
 
 inline std::optional<SpriteKind> parseSpriteKind(std::string_view name) {
     for (std::size_t i = 1; i < SPRITE_KIND_SIZE ; ++i)
