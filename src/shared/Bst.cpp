@@ -239,6 +239,16 @@ void Generator::repairConnectivity(int minPocketSize) {
     }
 }
 
+Result Generator::run() {
+    split(root_, 0);
+    collectLeaves(root_);
+    carveCaves();
+    connectCaves();
+    smoothCaves(5);
+    repairConnectivity(10);
+    return {std::move(grid_), buildLayout()};
+}
+
 void Generator::split(Node& node, int depth) {
     if (depth >= conf_.maxDepth) {
         return;

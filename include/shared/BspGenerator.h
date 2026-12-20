@@ -37,15 +37,7 @@ public:
           radiusDist_{conf.minR, conf.maxR},
           root_{.x = 0, .y = 0, .w = static_cast<float>(width), .h = static_cast<float>(height)} {}
 
-    Result run() {
-        split(root_, 0);
-        collectLeaves(root_);
-        carveCaves();
-        connectCaves();
-        smoothCaves(5);
-        repairConnectivity(10);
-        return {std::move(grid_), buildLayout()};
-    }
+    Result run();
 
 private:
     void split(Node& node, int depth);

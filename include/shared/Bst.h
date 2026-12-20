@@ -14,11 +14,11 @@ namespace shared {
 struct BstConfig {
     float minSize = 11.0f;
     int maxDepth = 5;
-    Vector2 skewRange {0.25f, 0.75f}; // Wider than {0.35, 0.65} for varied room sizes
-    float earlyStopChance = 0.22f;    // Up from 0.10: mixes big caverns with small rooms
-    float emptyLeafChance = 0.10f;    // Up from 0.0: creates natural solid rock pockets
+    Vector2 skewRange {0.25f, 0.75f};
+    float earlyStopChance = 0.22f;
+    float emptyLeafChance = 0.10f;
     float margin = 2.0f;
-    float minR = 0.34f;               // Slightly smaller min so rooms have room to shift
+    float minR = 0.34f;
     float maxR = 0.45f;
     float fillChance = 0.68f;
 };
