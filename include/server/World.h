@@ -11,6 +11,7 @@
 #include "server/CollisionQuery.h"
 #include "server/FlowFieldManager.h"
 #include "server/OccupancyMap.h"
+#include "shared/Bst.h"
 #include "shared/WorldMap.h"
 #include "shared/contracts/IController.h"
 #include "shared/entities/Agent.h"
@@ -67,13 +68,20 @@ public:
 
     [[nodiscard]] const shared::EntityRegistry& entities() const noexcept { return registry_; }
     [[nodiscard]] const shared::WorldMap& worldMap() const noexcept { return worldMap_; }
+    // BSP leaves of the generated map; empty when the map was loaded from a file.
+    [[nodiscard]] const shared::bsp::Layout& mapLayout() const noexcept { return layout_; }
 #ifdef ENABLE_DEBUG_DRAW
     [[nodiscard]] const FlowFieldManager& flowFields() const noexcept { return flowFields_; }
     [[nodiscard]] const OccupancyMap& occupancy() const noexcept { return occupancy_; }
 #endif
     [[nodiscard]] CameraWrapper& camera() noexcept { return cam_; }
     [[nodiscard]] const CameraWrapper& camera() const noexcept { return cam_; }
-    void setMap(const std::filesystem::path& mapPath = "assets/test_map.json");
+    void loadMapFile(const std::filesystem::path& mapPath = "assets/test_map.json");
+    void setMap(shared::WorldMap map, shared::bsp::Layout layout = {});
+    void addFixedGoal(shared::EntityId owner, int tileX, int tileY);
+    void healPlayers();
+    // Keeps nextId_ growing so stale packets from the old world never match new entities.
+    void reset();
 
 private:
     // Despawns every agent at 0 health. Runs after all actions, so same-tick hits all land.
@@ -92,6 +100,7 @@ private:
     std::vector<std::pair<shared::Agent*, shared::Intent>> decisions_;
     shared::WorldMap worldMap_{};
     shared::MapView mapView_{worldMap_};
+    shared::bsp::Layout layout_;
     CameraWrapper cam_;
     CollisionQuery colQuery_;
     OccupancyMap occupancy_;

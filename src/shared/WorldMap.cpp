@@ -7,7 +7,34 @@
 
 #include <boost/json.hpp>
 
+
 namespace shared {
+
+BitGrid::BitGrid(
+    const std::vector<uint16_t>& tiles,
+    uint32_t width,
+    uint32_t height,
+    std::span<const uint16_t> solidValues,
+    std::span<const uint16_t> nonSolidValues)
+    : BitGrid(width, height)
+{
+    assert(tiles.size() == size_t(width) * height);
+
+    for (uint32_t y = 0; y < height; ++y) {
+        const size_t rowOffset = size_t(y) * width;
+        for (uint32_t x = 0; x < width; ++x) {
+            const uint16_t tile = tiles[rowOffset + x];
+
+            if (std::ranges::contains(solidValues, tile)) {
+                set(x, y);
+            } else if (std::ranges::contains(nonSolidValues, tile)) {
+                // Already 0 from BitGrid(width, height)
+            } else {
+                assert(false && "Tile value not in solidValues or nonSolidValues");
+            }
+        }
+    }
+}
 
 std::expected<WorldMap, WorldMap::MapError> WorldMap::fromFile(const std::filesystem::path& filepath) {
     std::ifstream file(filepath, std::ios::in | std::ios::binary);
@@ -85,8 +112,7 @@ std::expected<WorldMap, WorldMap::MapError> WorldMap::fromJson(std::string_view 
             const auto& row_str = row_val.get_string();
             size_t x = 0;
             std::string_view sv(row_str.data(), row_str.size());
-            while (!sv.empty() && x < width) {
-                auto sep = sv.find(',');
+            while (!sv.empty() && x < width) { auto sep = sv.find(',');
                 auto token = sv.substr(0, sep);
                 uint16_t tile_id = 0;
                 for (char c : token) {
@@ -147,7 +173,13 @@ WorldMap& WorldMap::operator=(WorldMap&& o) noexcept {
 }
 
 std::expected<WorldMap, WorldMap::MapError>  WorldMap::fromNetwork(shared::MapMessage mapMsg) {
-    WorldMap map {mapMsg.map.height, mapMsg.map.width, std::move(mapMsg.map.layer), {}};
+    auto& info = mapMsg.map;
+    if (info.solid.size() != BitGrid::wordCount(info.width, info.height)) {
+        std::cerr << "Map collision grid doesn't match its size" << std::endl;
+        return std::unexpected(MapError::Network);
+    }
+    BitGrid collisions{info.width, info.height, std::move(info.solid)};
+    WorldMap map {info.width, info.height, std::move(info.layer), std::move(collisions)};
     if (map.height() == 0) {
         std::cerr << "Map has 0 height" << std::endl;
         return std::unexpected(MapError::Network);
@@ -162,6 +194,17 @@ std::expected<WorldMap, WorldMap::MapError>  WorldMap::fromNetwork(shared::MapMe
     }
     return map;
 }
+
+std::expected<WorldMap, WorldMap::MapError> WorldMap::fromGrid(size_t width, size_t height, std::vector<uint16_t> grid,
+                                                              std::span<const uint16_t> solidValues,
+                                                              std::span<const uint16_t> nonSolidValues) {
+    if (width == 0 || height == 0 || grid.size() != width * height) {
+        return std::unexpected(MapError::SizeMismatch);
+    }
+    BitGrid collisions(grid, static_cast<uint32_t>(width), static_cast<uint32_t>(height), solidValues, nonSolidValues);
+    return WorldMap(width, height, std::move(grid), std::move(collisions));
+}
+
 
 }
 

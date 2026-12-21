@@ -1,8 +1,12 @@
 #include "server/World.h"
 
+#include <iostream>
+#include <raylib.h>
 #include <utility>
 
+#include "shared/entities/Entity.h"
 #include "shared/entities/NPC.h"
+#include "shared/entities/Player.h"
 #include "shared/Renderer.h"
 
 namespace server {
@@ -22,6 +26,14 @@ void World::release(shared::EntityId pawn) {
     possessions_.erase(pawn);
 }
 
+void World::healPlayers() {
+    for (const shared::Player& player : registry_.all<shared::Player>()) {
+        shared::Body body = player.body();
+        body.health = player.maxHealth();
+        registry_.find(player.id())->setBody(body);
+    }
+}
+
 void World::update(float dt) {
     occupancy_.clear();
     for (const shared::NPC& npc : registry_.all<shared::NPC>()) {
@@ -39,6 +51,7 @@ void World::update(float dt) {
     for (auto& [pawn, intent] : decisions_) {
         shared::WorldView ctx{*pawn, registry_, mapView_, cam_.camera, dt, &events_.attacks, &flowFields_};
         pawn->act(intent, colQuery_, ctx);
+        pawn->updateAnimation(dt);
     }
     despawnDead();
 }
@@ -71,17 +84,35 @@ std::vector<shared::ActiveAttack> World::pendingActiveAttacks() const {
     return result;
 }
 
-void World::setMap(const std::filesystem::path& mapPath) {
+void World::loadMapFile(const std::filesystem::path& mapPath) {
     for (size_t i = 0; i < LOAD_MAP_RETRY; ++i) {
-        auto map = worldMap_.fromFile(mapPath);
+        auto map = shared::WorldMap::fromFile(mapPath);
         if (map) {
-            worldMap_ = std::move(map.value());
-            occupancy_ = OccupancyMap(worldMap_.width(), worldMap_.height());
-            flowFields_ = FlowFieldManager(worldMap_.width(), worldMap_.height());
+            setMap(std::move(*map));
             return;
         }
     }
-    DrawText("Failed to load map! Try buying a new PC", 20, 20, 20, RED);
+    std::cerr << "Failed to load map " << mapPath << std::endl;
+}
+
+void World::setMap(shared::WorldMap map, shared::bsp::Layout layout) {
+    worldMap_ = std::move(map);
+    layout_ = std::move(layout);
+    occupancy_ = OccupancyMap(worldMap_.width(), worldMap_.height());
+    flowFields_ = FlowFieldManager(worldMap_.width(), worldMap_.height());
+}
+
+void World::addFixedGoal(shared::EntityId owner, int tileX, int tileY) {
+    flowFields_.addFixedGoal(owner, tileX, tileY);
+}
+
+void World::reset() {
+    possessions_.clear();
+    registry_ = shared::EntityRegistry{};
+    events_ = {};
+    decisions_.clear();
+    setMap(shared::WorldMap{});
+    cam_ = CameraWrapper{};
 }
 
 }

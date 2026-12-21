@@ -26,6 +26,8 @@ public:
     void apply(const shared::SnapshotMessage& message);
     void apply(const shared::MapMessage& message);
     void apply(const shared::AttackEventMessage& message);
+    void apply(const shared::MatchStatusMessage& message);
+    void apply(const shared::MatchResetMessage& message);
 
     void tickVisuals(float dt);
 
@@ -37,7 +39,11 @@ public:
     [[nodiscard]] CameraWrapper& camera() noexcept { return cam_; }
     [[nodiscard]] const CameraWrapper& camera() const noexcept { return cam_; }
     [[nodiscard]] const std::vector<shared::ActiveAttack>& activeAttacks() const noexcept { return activeAttacks_; }
+    [[nodiscard]] const shared::MatchStatusMessage& matchStatus() const noexcept { return matchStatus_; }
+    [[nodiscard]] bool waitingForHost() const noexcept { return matchStatus_.phase == shared::MatchPhase::WAITING; }
+    [[nodiscard]] bool gameOver() const noexcept { return matchStatus_.phase == shared::MatchPhase::OVER; }
 
+    void reset();
 private:
     shared::EntityRegistry registry_;
     shared::EntityId pawn_{shared::NULL_ENTITY};
@@ -48,6 +54,7 @@ private:
     shared::MapView mapView_{worldMap_};
     CameraWrapper cam_;
     std::vector<shared::ActiveAttack> activeAttacks_;
+    shared::MatchStatusMessage matchStatus_{};
 
 };
 

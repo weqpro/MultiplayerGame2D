@@ -17,9 +17,10 @@ struct SpawnInfo { // TODO: rename
     Body body{};
     Appearance look{};
     std::string name;
+    HealthPoint maxHealth{100_hp};
 
     static constexpr auto fields(auto& self) {
-        return std::tie(self.id, self.kind, self.body, self.look, self.name);
+        return std::tie(self.id, self.kind, self.body, self.look, self.name, self.maxHealth);
     }
 };
 

@@ -1,5 +1,6 @@
 #include "client/World.h"
 
+#include <algorithm>
 #include <iostream>
 #include <utility>
 
@@ -68,7 +69,12 @@ void World::apply(const shared::AttackEventMessage& message) {
     }
 }
 
+void World::apply(const shared::MatchStatusMessage& message) {
+    matchStatus_ = message;
+}
+
 void World::tickVisuals(float dt) {
+    matchStatus_.nextWaveIn = std::max(0.0f, matchStatus_.nextWaveIn - dt);
     for (auto& a : activeAttacks_) a.timeLeft -= dt;
     std::erase_if(activeAttacks_, [](const shared::ActiveAttack& a) { return a.timeLeft <= 0.0f; });
 }
@@ -80,6 +86,21 @@ std::optional<std::pair<shared::InputSeq, shared::Intent>> World::sampleIntent(f
     }
     shared::WorldView ctx{*pawn, registry_, mapView_, cam_.camera, dt};
     return std::pair{nextSeq_++, input_.decide(ctx)};
+}
+
+void World::apply(const shared::MatchResetMessage& /*message*/) {
+    registry_ = decltype(registry_){};
+    pawn_ = shared::NULL_ENTITY;
+    worldMap_ = decltype(worldMap_){};
+    activeAttacks_.clear();
+    matchStatus_ = {};
+    cam_ = decltype(cam_){};
+}
+
+void World::reset() {
+    apply(shared::MatchResetMessage{});
+    nextSeq_ = 1;
+    lastTick_.reset();
 }
 
 }

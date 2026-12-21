@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 
 #include <enet/enet.h>
@@ -17,6 +18,9 @@
 #include "server/controllers/NetworkController.h"
 #include "server/WebServerContext.h"
 #include "server/World.h"
+#include "server/match/Match.h"
+#include "shared/MainMenu.h"
+#include "shared/Spectator.h"
 
 namespace server {
 
@@ -44,7 +48,7 @@ private:
     void onShutDown();
 
     void handle(ENetPeer* peer, const shared::ControlsMessage& message);
-
+    void handle(ENetPeer* peer, const shared::JoinMessage& message);
     template <typename A>
     void handle(ENetPeer* peer, const shared::ActionMessage<A>& message) {
         enqueueAction(peer, message.action);
@@ -54,18 +58,41 @@ private:
 
     [[nodiscard]] NetworkController* networkControllerOf(ENetPeer* peer);
 
-    uint32_t serviceTimeout() const { return 1; }
+    void spawnClient(ENetPeer* peer, std::string name, shared::SpriteKind sprite);
+    void spawnHost();
+    void respawnDeadPlayers();
+    [[nodiscard]] bool everyoneDead() const;
+    void beginMatch();
+    void spawnAmbientZombies();
+    bool restartMatch();
 
+    void leaveToMenu();
+    uint32_t serviceTimeout() const { return 1; }
+    bool startGame(const std::string& hostName);
+    shared::MainMenu menu_;
+    bool inGame_ = false;
     uint16_t port_;
     size_t peerCount_;
     size_t connectedPeers_{0};
 
     World world_;
+    Match match_;
+    bool frozen_{false};
     Replicator replicator_{context_};
     shared::Renderer renderer_;
+    shared::Spectator spectator_;
 
-    std::unordered_map<ENetPeer*, shared::EntityId> sessions_;
+    struct Session {
+        shared::EntityId pawn;
+        std::string name;
+        shared::SpriteKind sprite;
+    };
+    [[nodiscard]] shared::EntityId spawnPawn(const Session& session);
+
+    std::unordered_map<ENetPeer*, Session> sessions_;
     shared::EntityId hostPawn_{shared::NULL_ENTITY};
+    std::string hostName_;
+    shared::SpriteKind hostSprite_{};
     std::vector<shared::ActiveAttack> activeAttacks_;
 #ifdef ENABLE_DEBUG_DRAW
     bool showFlowField_ = false;

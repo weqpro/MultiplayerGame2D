@@ -5,17 +5,18 @@
 #include <iterator>
 #include <span>
 #include <string>
+#include <utility>
 #include <raylib.h>
 
 #include "server/controllers/NetworkController.h"
-#include "server/controllers/WanderController.h"
-#include "server/controllers/ZombieController.h"
 #include "shared/Messages.h"
 #include "shared/Protocol.h"
 #include "shared/Renderer.h"
 #include "shared/controllers/KeyboardController.h"
 #include "shared/entities/NPC.h"
 #include "shared/entities/Player.h"
+#include "shared/types/Appearance.h"
+#include "server/controllers/ZombieController.h"
 
 namespace server {
 namespace {
@@ -24,21 +25,32 @@ constexpr uint32_t SHUTDOWN_DRAN_STEPS_MS = 50;
 
 constexpr int SHUTDOWN_DRAIN_STEPS = 20;
 
-constexpr Color PLAYER_COLORS[] = {
-    DARKGRAY, MAROON, ORANGE, DARKGREEN, DARKBLUE, DARKPURPLE, DARKBROWN
-};
+constexpr std::size_t NPC_COUNT = 5;
+constexpr std::size_t NPC_LEASH = 120.0f;
 
-constexpr int NPC_COUNT = 67;
-
-constexpr float NPC_LEASH = 120.0f;
-
-Color randomPlayerColor() {
-    const int last = static_cast<int>(std::size(PLAYER_COLORS)) - 1;
-    return PLAYER_COLORS[GetRandomValue(0, last)];
+shared::SpriteKind randomPlayerSprite() {
+    constexpr int first = static_cast<int>(shared::SpriteKind::BARBARIAN);
+    constexpr int last = static_cast<int>(shared::SpriteKind::ROGUE);
+    return static_cast<shared::SpriteKind>(GetRandomValue(first, last));
 }
 
 Vector2 randomPoint(int minX, int maxX, int minY, int maxY) {
     return {static_cast<float>(GetRandomValue(minX, maxX)), static_cast<float>(GetRandomValue(minY, maxY))};
+}
+constexpr float TILE = static_cast<float>(shared::Renderer::TILE);
+
+constexpr int SPAWN_ATTEMPTS = 100;
+
+std::optional<Vector2> randomFloorPoint(const shared::WorldMap& map) {
+    const int maxX = static_cast<int>(static_cast<float>(map.width()) * TILE) - 1;
+    const int maxY = static_cast<int>(static_cast<float>(map.height()) * TILE) - 1;
+    for (int i = 0; i < SPAWN_ATTEMPTS; ++i) {
+        const Vector2 p = randomPoint(0, maxX, 0, maxY);
+        if (!map.solid(static_cast<int>(p.x / TILE), static_cast<int>(p.y / TILE))) {
+            return p;
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -52,28 +64,99 @@ bool ServerApp::onStartUp() {
     std::cout << "Server listening on port " << port_
               << " (up to " << peerCount_ << " peers).\n";
 
-    auto& host = world_.spawn<shared::Player>(shared::Body{.pos = {67.0f, 67.0f}},
-                                              shared::Appearance{.color = randomPlayerColor()},
-                                              "host");
-    world_.setMap();
     renderer_.loadAtlas();
 
-    constexpr float TILE = 16.0f;
-    auto& [cam, camCtrl] = world_.camera();
-    const auto& map = world_.worldMap();
-    camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE, static_cast<float>(map.height()) * TILE};
-    camCtrl.snapTo(cam, host.body().pos);
+    try {
+        renderer_.loadSprites("assets/animations.json");
+    } catch (...) {
+        std::cerr << "Failed to load sprites" << std::endl;
+    }
 
-    world_.possess<shared::KeyboardController>(host);
-    hostPawn_ = host.id();
-
-    for (int i = 0; i < NPC_COUNT; ++i) {
-        const Vector2 home = randomPoint(250, 550, 120, 330);
-        auto& npc = world_.spawn<shared::NPC>(shared::Body{.pos = home},
-                                              shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}});
-        world_.possess<ZombieController>(npc, home, NPC_LEASH, 120.0f);
+    if (!match_.start(world_)) {
+        return false;
     }
     return true;
+}
+
+void ServerApp::beginMatch() {
+    match_.begin();
+    spawnAmbientZombies();
+}
+
+void ServerApp::spawnAmbientZombies() {
+    const auto& map = world_.worldMap();
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<int> dist(0, 1);
+    for (int i = 0; i < NPC_COUNT; ++i) {
+        const auto spot = randomFloorPoint(map);
+        if (!spot) {
+            continue;
+        }
+        const Vector2 home = *spot;
+        int bit = dist(gen);
+        std::optional<shared::SpriteKind> sprite;
+        if (bit == 0) {
+            sprite = shared::parseSpriteKind("zombieMichael");
+        } else {
+            sprite = shared::parseSpriteKind("walkyZombie");
+        }
+        auto& npc = world_.spawn<shared::NPC>(shared::Body{.pos = home},
+                                              shared::Appearance{.color = GRAY, .size = {12.0f, 12.0f}, .sprite = sprite.has_value() ? sprite.value() : shared::SpriteKind::NONE});
+        world_.possess<ZombieController>(npc, home, NPC_LEASH, 120.0f);
+    }
+}
+
+bool ServerApp::restartMatch() {
+    context_.broadcast(shared::MatchResetMessage{});
+    world_.reset();
+    activeAttacks_.clear();
+    frozen_ = false;
+    if (!match_.start(world_)) {
+        return false;
+    }
+
+    auto sessions = std::exchange(sessions_, {});
+    for (auto& [peer, session] : sessions) {
+        replicator_.leave(peer);
+        spawnClient(peer, std::move(session.name), session.sprite);
+    }
+    return true;
+}
+
+bool ServerApp::startGame(const std::string& hostName) {
+    const auto& map = world_.worldMap();
+    hostName_ = hostName;
+    hostSprite_ = randomPlayerSprite();
+    auto& [cam, camCtrl] = world_.camera();
+    camCtrl.bounds = {0, 0, static_cast<float>(map.width()) * TILE, static_cast<float>(map.height()) * TILE};
+    if (match_.acceptsNewPlayers()) {
+        spawnHost();
+    } else {
+        hostPawn_ = shared::NULL_ENTITY;
+        if (match_.playerZone()) camCtrl.snapTo(cam, tileCenter(match_.playerZone()->center()));
+    }
+    inGame_ = true;
+    return true;
+}
+
+void ServerApp::spawnHost() {
+    auto& host = match_.spawnPlayer(world_, hostName_, hostSprite_);
+    auto& [cam, camCtrl] = world_.camera();
+    camCtrl.snapTo(cam, host.body().pos);
+    world_.possess<shared::KeyboardController>(host);
+    hostPawn_ = host.id();
+}
+
+void ServerApp::respawnDeadPlayers() {
+    for (auto& [peer, session] : sessions_) {
+        if (world_.entities().find(session.pawn)) continue;
+        session.pawn = spawnPawn(session);
+        context_.send(peer, shared::PossessMessage{.pawn = session.pawn});
+    }
+    if (inGame_ && !world_.entities().find(hostPawn_)) {
+        spawnHost();
+    }
 }
 
 void ServerApp::onShutDown() {
@@ -104,16 +187,7 @@ void ServerApp::onShutDown() {
 
 void ServerApp::onConnect(ENetPeer* peer) {
     ++connectedPeers_;
-
-    auto& pawn = world_.spawn<shared::Player>(shared::Body{.pos = randomPoint(100, 200, 100, 200)},
-                                              shared::Appearance{.color = randomPlayerColor()},
-                                              "n n " + std::to_string(peer->incomingPeerID + 1));
-    world_.possess<NetworkController>(pawn);
-    sessions_[peer] = pawn.id();
-    replicator_.join(peer, pawn.id());
-
-    std::cout << "Peer connected from " << peer->address.host << ":" << peer->address.port
-              << " as entity " << pawn.id() << " (" << connectedPeers_ << " total).\n";
+    std::cout << "New peer connected" << std::endl;
 }
 
 void ServerApp::onReceive(ENetPeer* peer, ENetPacket* packet, uint8_t /*channelID*/) {
@@ -133,6 +207,32 @@ void ServerApp::handle(ENetPeer* peer, const shared::ControlsMessage& message) {
     }
 }
 
+void ServerApp::handle(ENetPeer* peer, const shared::JoinMessage& message) {
+    if (sessions_.contains(peer)) return;
+
+    std::string name(message.name.begin(), message.name.end());
+    std::erase_if(name, [](unsigned char c) { return c < 32 || c > 125; });
+    if (name.size() > 16) name.resize(16);
+    if (name.empty()) name = "player";
+
+    spawnClient(peer, std::move(name), randomPlayerSprite());
+}
+
+void ServerApp::spawnClient(ENetPeer* peer, std::string name, shared::SpriteKind sprite) {
+    Session& session = sessions_[peer] = Session{shared::NULL_ENTITY, std::move(name), sprite};
+    if (match_.acceptsNewPlayers()) {
+        session.pawn = spawnPawn(session);
+    }
+    replicator_.join(peer, session.pawn);
+    context_.send(peer, match_.status());
+}
+
+shared::EntityId ServerApp::spawnPawn(const Session& session) {
+    auto& pawn = match_.spawnPlayer(world_, session.name, session.sprite);
+    world_.possess<NetworkController>(pawn);
+    return pawn.id();
+}
+
 void ServerApp::enqueueAction(ENetPeer* peer, const shared::Action& action) {
     if (auto* controller = networkControllerOf(peer)) {
         controller->enqueue(action);
@@ -144,7 +244,7 @@ NetworkController* ServerApp::networkControllerOf(ENetPeer* peer) {
     if (session == sessions_.end()) {
         return nullptr;
     }
-    return world_.controllerOf<NetworkController>(session->second);
+    return world_.controllerOf<NetworkController>(session->second.pawn);
 }
 
 void ServerApp::onDisconnect(ENetPeer* peer) {
@@ -159,7 +259,7 @@ void ServerApp::onDisconnect(ENetPeer* peer) {
     if (session == sessions_.end()) {
         return;
     }
-    world_.despawn(session->second);
+    world_.despawn(session->second.pawn);
     sessions_.erase(session);
 }
 
@@ -167,7 +267,20 @@ void ServerApp::onTick(uint64_t tick) {
     if (WindowShouldClose()) {
         stop();
     }
-    world_.update(tickSeconds());
+    if (!frozen_) {
+        world_.update(tickSeconds());
+        match_.update(world_, tickSeconds());
+        if (match_.takeWaveCleared()) {
+            respawnDeadPlayers();
+        }
+        if (everyoneDead()) {
+            match_.lose(shared::GameOver::ALL_PLAYERS_DEAD);
+        }
+        frozen_ = match_.phase() == shared::MatchPhase::OVER;
+    }
+    if (match_.takeStatusChanged()) {
+        context_.broadcast(match_.status());
+    }
 
     auto attacks = world_.pendingActiveAttacks();
     activeAttacks_.insert(activeAttacks_.end(), attacks.begin(), attacks.end());
@@ -177,17 +290,33 @@ void ServerApp::onTick(uint64_t tick) {
     for (auto& a : activeAttacks_) a.timeLeft -= tickSeconds();
     std::erase_if(activeAttacks_, [](const shared::ActiveAttack& a) { return a.timeLeft <= 0.0f; });
 
-    auto& [cam, camCtrl] = world_.camera();
-    auto me = world_.entities().find<shared::Player>(hostPawn_);
-    BeginDrawing();
-    ClearBackground(RAYWHITE);
-    if (!me) {
-        renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
+    if (!inGame_) {
+        BeginDrawing();
+        const auto action = menu_.frame();
         EndDrawing();
+        if (action == shared::MainMenu::Result::Quit) {
+            stop();
+        } else if (action == shared::MainMenu::Result::Start) {
+            const bool ready = match_.phase() != shared::MatchPhase::OVER || restartMatch();
+            if (!ready || !startGame(menu_.username())) {
+                stop();
+            }
+        }
         return;
     }
-    camCtrl.update(cam, tickSeconds(), me->body().pos, me->body().pos - me->prevPos());
-    renderer_.render(world_.entities(), world_.worldMap(), cam, hostPawn_, activeAttacks_);
+    auto& [cam, camCtrl] = world_.camera();
+    const auto& entities = world_.entities();
+    const auto* me = entities.find<shared::Player>(hostPawn_);
+    const auto* followed = me ? me : spectator_.follow(entities, hostPawn_, cam.target);
+    if (followed) {
+        camCtrl.update(cam, tickSeconds(), followed->body().pos, followed->body().pos - followed->prevPos());
+    }
+    const auto status = match_.status();
+    const bool gameOver = status.phase == shared::MatchPhase::OVER;
+
+    BeginDrawing();
+    ClearBackground(RAYWHITE);
+    const bool leave = renderer_.render(entities, world_.worldMap(), cam, status, hostPawn_, activeAttacks_);
 #ifdef ENABLE_DEBUG_DRAW
     if (IsKeyPressed(KEY_Y)) showFlowField_ = !showFlowField_;
     if (showFlowField_) {
@@ -209,6 +338,17 @@ void ServerApp::onTick(uint64_t tick) {
                     unsigned char alpha = static_cast<unsigned char>(std::min(180, int(n) * 45));
                     DrawRectangle(x * T, y * T, T, T, {230, 41, 55, alpha});
                 }
+            }
+        }
+        {
+            auto drawZone = [T](const SpawnZone& zone, Color color) {
+                for (const Tile& t : zone.candidates()) {
+                    DrawRectangleLines(t.x * T + 1, t.y * T + 1, T - 2, T - 2, color);
+                }
+            };
+            if (match_.playerZone()) drawZone(*match_.playerZone(), GREEN);
+            if (match_.waves()) {
+                for (const SpawnZone& zone : match_.waves()->spawnerZones()) drawZone(zone, RED);
             }
         }
         const auto* field = world_.flowFields().fieldFor(hostPawn_);
@@ -292,7 +432,40 @@ void ServerApp::onTick(uint64_t tick) {
         EndMode2D();
     }
 #endif
+    if (!me && followed && !gameOver) {
+        spectator_.step(entities, hostPawn_, renderer_.drawSpectating(followed->username(), hostPawn_ == shared::NULL_ENTITY));
+    }
+    if (status.phase == shared::MatchPhase::WAITING && renderer_.drawPlayButton()) {
+        beginMatch();
+    }
+    const bool toMenu = gameOver && renderer_.drawGameOver(status);
     EndDrawing();
+    if (leave || toMenu) leaveToMenu();
 }
 
+bool ServerApp::everyoneDead() const {
+    const auto alive = [this](shared::EntityId pawn) { return world_.entities().find(pawn) != nullptr; };
+    bool anyone = inGame_;
+    if (inGame_ && alive(hostPawn_)) return false;
+    for (const auto& [peer, session] : sessions_) {
+        anyone = true;
+        if (alive(session.pawn)) return false;
+    }
+    return anyone;
+}
+
+void ServerApp::leaveToMenu() {
+    if (world_.entities().find(hostPawn_)) {
+        world_.despawn(hostPawn_);
+    }
+    hostPawn_ = shared::NULL_ENTITY;
+    inGame_ = false;
+    spectator_.reset();
+    while (GetCharPressed() > 0) {}
+    if (match_.phase() == shared::MatchPhase::OVER) {
+        menu_.setStatus("Game over. Press Start to create a new game.");
+    } else {
+        menu_.setStatus("You left the game. The server is still running.");
+    }
+}
 } // namespace server

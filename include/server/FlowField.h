@@ -22,6 +22,8 @@ public:
     Vector2 direction(int x, int y) const;
     float cost(int x, int y) const;
 
+    size_t width() const { return w_; }
+    size_t height() const { return h_; }
     int goalX() const { return goalX_; }
     int goalY() const { return goalY_; }
 

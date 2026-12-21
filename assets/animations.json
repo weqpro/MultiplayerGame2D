@@ -1,0 +1,219 @@
+{
+  "zombieMichael": {
+    "sheet": "assets/sprites/zombieMichael.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "scale": 1.25,
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 1,
+        "frameDuration": 0.20
+      },
+      "walkLeft": {
+        "row": 1,
+        "frameCount": 4,
+        "frameDuration": 0.12
+      },
+      "walkRight": {
+        "row": 0,
+        "frameCount": 4,
+        "frameDuration": 0.12
+      }
+    }
+  },
+  "walkyZombie": {
+    "sheet": "assets/sprites/zombie_walk_square_32x32.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 1,
+        "frameDuration": 0.20
+      },
+      "walkLeft": {
+        "row": 0,
+        "frameCount": 6,
+        "frameDuration": 0.12
+      },
+      "walkRight": {
+        "row": 1,
+        "frameCount": 6,
+        "frameDuration": 0.12
+      }
+    }
+  },
+  "barbarian": {
+    "sheet": "assets/sprites/barbarian_walk_32x32_LR.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 1,
+        "frameDuration": 0.20
+      },
+      "walkLeft": {
+        "row": 0,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      },
+      "walkRight": {
+        "row": 1,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      }
+    }
+  },
+  "engineer": {
+    "sheet": "assets/sprites/engineer_walk_32x32_LR.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 1,
+        "frameDuration": 0.20
+      },
+      "walkLeft": {
+        "row": 0,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      },
+      "walkRight": {
+        "row": 1,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      }
+    }
+  },
+  "knight": {
+    "sheet": "assets/sprites/knight_walk_32x32_LR.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 1,
+        "frameDuration": 0.20
+      },
+      "walkLeft": {
+        "row": 0,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      },
+      "walkRight": {
+        "row": 1,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      }
+    }
+  },
+  "mage": {
+    "sheet": "assets/sprites/mage_walk_32x32_LR.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 1,
+        "frameDuration": 0.20
+      },
+      "walkLeft": {
+        "row": 0,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      },
+      "walkRight": {
+        "row": 1,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      }
+    }
+  },
+  "monk": {
+    "sheet": "assets/sprites/monk_walk_32x32_LR.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 1,
+        "frameDuration": 0.20
+      },
+      "walkLeft": {
+        "row": 0,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      },
+      "walkRight": {
+        "row": 1,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      }
+    }
+  },
+  "ranger": {
+    "sheet": "assets/sprites/ranger_walk_32x32_LR.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 1,
+        "frameDuration": 0.20
+      },
+      "walkLeft": {
+        "row": 0,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      },
+      "walkRight": {
+        "row": 1,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      }
+    }
+  },
+  "rogue": {
+    "sheet": "assets/sprites/rogue_walk_32x32_LR.png",
+    "frameSize": [
+      32,
+      32
+    ],
+    "animations": {
+      "idle": {
+        "row": 0,
+        "frameCount": 1,
+        "frameDuration": 0.20
+      },
+      "walkLeft": {
+        "row": 0,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      },
+      "walkRight": {
+        "row": 1,
+        "frameCount": 8,
+        "frameDuration": 0.12
+      }
+    }
+  }
+}

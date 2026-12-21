@@ -8,6 +8,9 @@
 #include <raylib.h>
 #include <thread>
 
+#include "shared/Hud.h"
+#include "shared/Tiles.h"
+
 namespace shared {
 namespace {
 
@@ -20,20 +23,19 @@ constexpr float LOCAL_RING_GAP = 3.0f;
 constexpr float HP_BAR_WIDTH  = 24.0f;
 constexpr float HP_BAR_HEIGHT = 3.0f;
 constexpr float HP_BAR_GAP    = 2.0f;
-constexpr HealthPoint MAX_HEALTH = 100.0f;
 
 constexpr float ATTACK_ARC_HALF_ANGLE = 30.0f;
 constexpr float ATTACK_ARC_DURATION = 0.15f;
 
 constexpr size_t LOAD_TEXTURE_RETRY_COUNT = 10;
 
-constexpr int ATLAS_OFFSET_X = 17;
-constexpr int ATLAS_OFFSET_Y = 19;
-constexpr int ATLAS_STRIDE_X = 17;
-constexpr int ATLAS_STRIDE_Y = 19;
+constexpr int ATLAS_STRIDE_X = 16;
+constexpr int ATLAS_STRIDE_Y = 16;
 constexpr int ATLAS_COLS = 43;
 
-constexpr int GRASS_TILES[] = {441, 484, 394};
+constexpr int WALL_ATLAS = 0;
+constexpr int FLOOR_ATLAS[] = {1, 2, 3};
+constexpr int TORCH_ATLAS = 4;
 
 size_t clampIdx(float v) {
     return v < 0.0f ? 0 : static_cast<size_t>(v);
@@ -41,73 +43,131 @@ size_t clampIdx(float v) {
 
 } // namespace
 
-void Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camera2D cam,
-                      EntityId localPawn, std::span<const ActiveAttack> attacks, int pingMs) const {
+bool Renderer::render(const EntityRegistry& entities, const WorldMap& map, Camera2D cam,
+                      const MatchStatusMessage& status, EntityId localPawn, std::span<const ActiveAttack> attacks, int pingMs) {
     if (!IsTextureValid(atlas_)) {
         DrawText("Failed to load textures! Try buying a new PC", 20, 20, 20, RED);
-        return;
+        return false;
     }
 
     cam.target.x = std::round(cam.target.x * cam.zoom) / cam.zoom;
     cam.target.y = std::round(cam.target.y * cam.zoom) / cam.zoom;
     Rectangle view = CameraWorldRect(cam);
 
+    light_.update(map, entities, static_cast<float>(GetTime()));
+
     BeginMode2D(cam);
     renderMap(map, view);
 
     for (const Entity& entity : entities.all()) {
-        drawEntity(entity, entity.id() == localPawn);
+        drawEntityBody(entity);
     }
-
     for (const auto& attack : attacks) {
         drawAttackArc(attack, entities);
     }
 
+    light_.draw();
+
+    for (const Entity& entity : entities.all()) {
+        drawEntityOverlay(entity);
+    }
     EndMode2D();
 
-    DrawFPS(10, 10);
-    if (pingMs >= 0) {
-        DrawText(TextFormat("Ping: %d ms", pingMs), 10, 34, 20, DARKGRAY);
-    }
+    return draw(entities, localPawn, status, pingMs);
 }
 
-void Renderer::drawEntity(const Entity& entity, bool local) const {
+void Renderer::drawEntityBody(const Entity& entity) const {
     const Vector2 pos = entity.body().pos;
     const Appearance& look = entity.appearance();
 
-    const Rectangle rect = {
-        pos.x - look.size.x / 2, pos.y - look.size.y / 2,
-        look.size.x, look.size.y
-    };
-    DrawRectangleRec(rect, look.color);
-    if (local) {
-        const Rectangle ring = {
-            rect.x - LOCAL_RING_GAP, rect.y - LOCAL_RING_GAP,
-            rect.width + LOCAL_RING_GAP * 2, rect.height + LOCAL_RING_GAP * 2
-        };
-        DrawRectangleLinesEx(ring, 1.0f, look.color);
+    if (const auto* sprite = sprites_.find(look.sprite)) {
+        if (const auto* anim = sprites_.findAnim(*sprite, entity.animationState())) {
+            const int frame = shared::currentFrame(*anim, entity.animationTime());
+            const float fw = static_cast<float>(sprite->def.frameW);
+            const float fh = static_cast<float>(sprite->def.frameH);
+            const Rectangle src = { frame * fw, anim->row * fh, fw, fh };
+
+            const float w = look.size.x * sprite->def.scale;
+            const float h = look.size.y * sprite->def.scale;
+            const Rectangle dst = { pos.x - w / 2, pos.y - h / 2, w, h };
+
+            DrawTexturePro(sprite->texture, src, dst, Vector2{0, 0}, 0.0f, WHITE);
+            return;
+        }
     }
 
+    DrawRectangleRec({pos.x - look.size.x / 2, pos.y - look.size.y / 2, look.size.x, look.size.y}, look.color);
+}
+
+float Renderer::visualHeight(const Entity& entity) const {
+    const Appearance& look = entity.appearance();
+    const auto* sprite = sprites_.find(look.sprite);
+    if (sprite && sprites_.findAnim(*sprite, entity.animationState())) {
+        return look.size.y * sprite->def.scale;
+    }
+    return look.size.y;
+}
+
+void Renderer::drawEntityOverlay(const Entity& entity) const {
+    const Vector2 pos = entity.body().pos;
+    const Appearance& look = entity.appearance();
+    const float height = visualHeight(entity);
+
     const bool showHpBar = (entity.kind() == EntityKind::PLAYER) ||
-                           (entity.body().health < MAX_HEALTH);
+                           (entity.kind() == EntityKind::PLAYER_BASE) ||
+                           (entity.body().health < entity.maxHealth());
     float barOffset = 0.0f;
     if (showHpBar) {
-        drawHealthBar(pos, look.size, entity.body().health);
+        const float ratio = entity.maxHealth() > 0.0f ? entity.body().health / entity.maxHealth() : 1.0f;
+        drawHealthBar(pos, Vector2{look.size.x, height}, ratio);
         barOffset = HP_BAR_HEIGHT + HP_BAR_GAP;
     }
 
     const std::string label{entity.label()};
     if (!label.empty()) {
         const int width = MeasureText(label.c_str(), LABEL_FONT_SIZE);
-        const float top = pos.y - look.size.y / 2 - LABEL_GAP - barOffset
-                          - static_cast<float>(LABEL_FONT_SIZE);
+        const float top = pos.y - height / 2 - LABEL_GAP - barOffset
+                        - static_cast<float>(LABEL_FONT_SIZE);
         DrawText(label.c_str(), static_cast<int>(pos.x) - width / 2,
                  static_cast<int>(top), LABEL_FONT_SIZE,RAYWHITE);
     }
 }
 
-void Renderer::drawHealthBar(Vector2 entityPos, Vector2 entitySize, float health) const {
-    const float ratio = std::clamp(health / MAX_HEALTH, 0.0f, 1.0f);
+bool Renderer::drawPlayButton() const {
+    return shared::drawPlayButton();
+}
+
+void Renderer::drawWaitingForHost() const {
+    shared::drawWaitingForHost();
+}
+
+int Renderer::drawSpectating(std::string_view name, bool waitingToJoin) const {
+    return shared::drawSpectating(name, waitingToJoin);
+}
+
+bool Renderer::drawGameOver(const MatchStatusMessage& status) const {
+    constexpr int BANNER_FONT = 48;
+    constexpr int SUB_FONT = 20;
+    constexpr int BUTTON_FONT = 24;
+    constexpr float BUTTON_W = 320.0f;
+    constexpr float BUTTON_H = 50.0f;
+    DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Color{0, 0, 0, 140});
+    const char* title = "GAME OVER";
+    const char* subtitle = status.gameOver == GameOver::ALL_PLAYERS_DEAD
+                               ? TextFormat("Everyone died on wave %d", status.wave)
+                               : TextFormat("The base fell on wave %d", status.wave);
+    const int cx = GetScreenWidth() / 2;
+    const int cy = GetScreenHeight() / 2;
+    DrawText(title, cx - MeasureText(title, BANNER_FONT) / 2, cy - BANNER_FONT, BANNER_FONT, RED);
+    DrawText(subtitle, cx - MeasureText(subtitle, SUB_FONT) / 2, cy + 8, SUB_FONT, RAYWHITE);
+
+    const Rectangle r = {static_cast<float>(cx) - BUTTON_W / 2.0f, static_cast<float>(cy + 8 + SUB_FONT + 30),
+                         BUTTON_W, BUTTON_H};
+    return detail::button(r, "Back to main menu", BUTTON_FONT, Color{50, 50, 70, 255}, BLUE, DARKBLUE);
+}
+
+void Renderer::drawHealthBar(Vector2 entityPos, Vector2 entitySize, float healthRatio) const {
+    const float ratio = std::clamp(healthRatio, 0.0f, 1.0f);
 
     Color barColor;
     if (ratio > 0.6f)      barColor = {0, 228, 48, 255};
@@ -150,24 +210,27 @@ void Renderer::renderMap(const WorldMap& map, const Rectangle& view) const {
 
     for (size_t r = r0; r <= r1; ++r) {
         for (size_t c = c0; c <= c1; ++c) {
-            uint16_t id = map.tile(c, r);
-            int atlasIdx;
-            switch (id) {
-                case 0: atlasIdx = GRASS_TILES[(c * 7 + r * 13) % 3]; break;
-                case 1: atlasIdx = 441; break;
-                case 2: atlasIdx = 87;  break;
-                case 3: atlasIdx = 87;  break;
-                default: continue;
+            const Vector2 at{static_cast<float>(c * TILE), static_cast<float>(r * TILE)};
+            const uint16_t id = map.tile(c, r);
+            if (id == tiles::WALL) {
+                DrawTextureRec(atlas_, source(WALL_ATLAS), at, WHITE);
+                continue;
             }
-            DrawTextureRec(atlas_, source(atlasIdx),
-                            { (float)(c * TILE), (float)(r * TILE) }, WHITE);
+            if (id != tiles::FLOOR && id != tiles::TORCH) continue;
+
+            const uint32_t roll = tiles::hash(int(c), int(r)) % 100;
+            const int floor = roll < 75 ? FLOOR_ATLAS[0] : roll < 92 ? FLOOR_ATLAS[1] : FLOOR_ATLAS[2];
+            DrawTextureRec(atlas_, source(floor), at, WHITE);
+            if (id == tiles::TORCH) {
+                DrawTextureRec(atlas_, source(TORCH_ATLAS), at, WHITE);
+            }
         }
     }
 }
 
 Rectangle Renderer::source(int index) const {
-    return { static_cast<float>(ATLAS_OFFSET_X + (index % ATLAS_COLS) * ATLAS_STRIDE_X),
-             static_cast<float>(ATLAS_OFFSET_Y + (index / ATLAS_COLS) * ATLAS_STRIDE_Y),
+    return { static_cast<float>((index % ATLAS_COLS) * ATLAS_STRIDE_X),
+             static_cast<float>((index / ATLAS_COLS) * ATLAS_STRIDE_Y),
              static_cast<float>(TILE), static_cast<float>(TILE) };
 }
 

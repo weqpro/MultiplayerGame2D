@@ -1,6 +1,7 @@
 #ifndef SHARED_PROTOCOL_H
 #define SHARED_PROTOCOL_H
 
+#include <cstdint>
 #include <tuple>
 #include <variant>
 #include <vector>
@@ -79,8 +80,9 @@ struct MapInfo {
     size_t width = 0;
     size_t height = 0;
     std::vector<uint16_t> layer;
+    std::vector<uint64_t> solid;  // BitGrid words
 
-    static constexpr auto fields(auto& self) { return std::tie(self.width, self.height, self.layer); }
+    static constexpr auto fields(auto& self) { return std::tie(self.width, self.height, self.layer, self.solid); }
 };
 
 struct MapMessage {
@@ -106,18 +108,48 @@ struct AttackEventMessage {
     static constexpr auto fields(auto& self) { return std::tie(self.attacks); }
 };
 
+enum class MatchPhase : std::uint8_t { WAITING, RUNNING, OVER };
+enum class GameOver : std::uint8_t { NONE, BASE_DESTROYED, ALL_PLAYERS_DEAD };
+
+struct MatchStatusMessage {
+    static constexpr network::Channel CHANNEL = network::RELIABLE;
+
+    MatchPhase phase{MatchPhase::WAITING};
+    std::uint16_t wave{0};
+    GameOver gameOver{GameOver::NONE};
+    float nextWaveIn{0.0f};  // seconds
+
+    static constexpr auto fields(auto& self) {
+        return std::tie(self.phase, self.wave, self.gameOver, self.nextWaveIn);
+    }
+};
+
+struct MatchResetMessage {
+    static constexpr network::Channel CHANNEL = network::RELIABLE;
+
+    static constexpr auto fields(auto& /*self*/) { return std::tie(); }
+};
+
+struct JoinMessage {
+    static constexpr network::Channel CHANNEL = network::RELIABLE;
+    std::vector<char> name;
+
+    static constexpr auto fields(auto& self) { return std::tie(self.name); }
+};
+
 template <typename V>
 struct ClientMessagesOf;
 
 template <typename... As>
 struct ClientMessagesOf<std::variant<As...>> {
-    using type = MessageList<ControlsMessage, ActionMessage<As>...>;
+    using type = MessageList<ControlsMessage, ActionMessage<As>..., JoinMessage>;
 };
 
 // Wire id = position in the list. Client and server are always built from the same source.
 // ControlsMessage = 0, then one ActionMessage<A> per Action alternative, in variant order.
 using ClientMessages = ClientMessagesOf<Action>::type;
-using ServerMessages = MessageList<PossessMessage, SpawnMessage, DespawnMessage, SnapshotMessage, MapMessage, AttackEventMessage>;
+using ServerMessages = MessageList<PossessMessage, SpawnMessage, DespawnMessage, SnapshotMessage, MapMessage,
+                                   AttackEventMessage, MatchStatusMessage, MatchResetMessage>;
 
 
 }

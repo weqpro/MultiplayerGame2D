@@ -18,6 +18,11 @@ public:
     BitGrid(BitGrid&& o) noexcept
     : w_(std::exchange(o.w_, 0)), h_(std::exchange(o.h_, 0)),
       wordsPerRow_(std::exchange(o.wordsPerRow_, 0)), bits_(std::move(o.bits_)) {}
+    BitGrid(const std::vector<uint16_t>& tiles,
+            uint32_t width,
+            uint32_t height,
+            std::span<const uint16_t> solidValues,
+            std::span<const uint16_t> nonSolidValues);
     BitGrid(const BitGrid& other) = delete;
     BitGrid& operator=(BitGrid&& o) noexcept;
     BitGrid& operator=(const BitGrid& o) = delete;
@@ -35,6 +40,8 @@ public:
     std::span<const uint64_t> row(uint32_t y) const {
         return {&bits_[size_t(y) * wordsPerRow_], wordsPerRow_};
     }
+    const std::vector<uint64_t>& words() const { return bits_; }
+    static size_t wordCount(size_t w, size_t h) { return (w + 63) / 64 * h; }
 
     BitGrid(size_t w, size_t h, std::vector<uint64_t>&& bits) : w_(w), h_(h), wordsPerRow_((w + 63) / 64), bits_(std::move(bits)) {}
 
@@ -71,9 +78,14 @@ public:
     static std::expected<WorldMap, MapError> fromFile(const std::filesystem::path &filepath);
     static std::expected<WorldMap, MapError> fromJson(std::string_view json);
     static std::expected<WorldMap, MapError> fromNetwork(shared::MapMessage map);
+    // Generator-agnostic: every tile in grid must be listed in solidValues or nonSolidValues.
+    static std::expected<WorldMap, MapError> fromGrid(size_t width, size_t height, std::vector<uint16_t> grid,
+                                                      std::span<const uint16_t> solidValues,
+                                                      std::span<const uint16_t> nonSolidValues);
     size_t width()  const { return width_; }
     size_t height() const { return height_; }
     const std::vector<uint16_t>& layer() const {return layer_; }
+    const BitGrid& collisions() const { return collisions_; }
 
     uint16_t tile(size_t x, size_t y) const { return layer_[y * width_ + x]; }
 
