@@ -62,8 +62,8 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
     }
 
-    const int screenWidth = 1600;
-    const int screenHeight = 450 * 2;
+    const int screenWidth = 1512;
+    const int screenHeight = 850;
 
     SetConfigFlags(FLAG_MSAA_4X_HINT);
 

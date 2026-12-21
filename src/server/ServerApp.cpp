@@ -319,10 +319,24 @@ void ServerApp::onTick(uint64_t tick) {
     const bool leave = renderer_.render(entities, world_.worldMap(), cam, status, hostPawn_, activeAttacks_);
 #ifdef ENABLE_DEBUG_DRAW
     if (IsKeyPressed(KEY_Y)) showFlowField_ = !showFlowField_;
+    if (IsKeyPressed(KEY_U)) showSpawnZones_ = !showSpawnZones_;
+    constexpr int T = shared::Renderer::TILE;
+    if (showSpawnZones_) {
+        BeginMode2D(cam);
+        auto drawZone = [](const SpawnZone& zone, Color color) {
+            for (const Tile& t : zone.candidates()) {
+                DrawRectangleLinesEx({t.x * T + 1.0f, t.y * T + 1.0f, T - 2.0f, T - 2.0f}, 2.0f, color);
+            }
+        };
+        if (match_.playerZone()) drawZone(*match_.playerZone(), GREEN);
+        if (match_.waves()) {
+            for (const SpawnZone& zone : match_.waves()->spawnerZones()) drawZone(zone, RED);
+        }
+        EndMode2D();
+    }
     if (showFlowField_) {
         BeginMode2D(cam);
         if (me) DrawCircleLinesV(me->body().pos, 120.0f, WHITE);
-        constexpr int T = shared::Renderer::TILE;
         {
             Vector2 tl = GetScreenToWorld2D({0, 0}, cam);
             Vector2 br = GetScreenToWorld2D({float(GetScreenWidth()), float(GetScreenHeight())}, cam);
@@ -338,17 +352,6 @@ void ServerApp::onTick(uint64_t tick) {
                     unsigned char alpha = static_cast<unsigned char>(std::min(180, int(n) * 45));
                     DrawRectangle(x * T, y * T, T, T, {230, 41, 55, alpha});
                 }
-            }
-        }
-        {
-            auto drawZone = [T](const SpawnZone& zone, Color color) {
-                for (const Tile& t : zone.candidates()) {
-                    DrawRectangleLines(t.x * T + 1, t.y * T + 1, T - 2, T - 2, color);
-                }
-            };
-            if (match_.playerZone()) drawZone(*match_.playerZone(), GREEN);
-            if (match_.waves()) {
-                for (const SpawnZone& zone : match_.waves()->spawnerZones()) drawZone(zone, RED);
             }
         }
         const auto* field = world_.flowFields().fieldFor(hostPawn_);

@@ -96,6 +96,7 @@ private:
     std::vector<shared::ActiveAttack> activeAttacks_;
 #ifdef ENABLE_DEBUG_DRAW
     bool showFlowField_ = false;
+    bool showSpawnZones_ = false;
 #endif
 };
 
